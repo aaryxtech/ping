@@ -81,11 +81,12 @@ export function LoginPage() {
           <span className="h-px flex-1 bg-[#e9e8f0]" aria-hidden="true" />
         </div>
 
-        <div className="mt-7 w-full flex items-start justify-center gap-2.5 text-left px-1">
-          <Info className="w-4 h-4 mt-0.5 text-[#5e5e6a] shrink-0" aria-hidden="true" />
-          <p className="text-[13.5px] leading-[1.5] text-[#61616c]">
-            New to PING? Create your account with Google.
-            <br />
+        <div className="mt-7 w-full flex justify-center px-1">
+          <p className="text-[13px] sm:text-[13.5px] leading-[1.5] text-[#61616c] text-center">
+            <Info
+              className="inline-block w-4 h-4 mr-1.5 -mt-[2px] text-[#5e5e6a] align-middle"
+              aria-hidden="true"
+            />
             Already registered? Sign in with your existing account.
           </p>
         </div>
