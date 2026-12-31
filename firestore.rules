@@ -159,6 +159,23 @@ service cloud.firestore {
         );
     }
 
+    function isValidPinnedMessage(pinned, participants) {
+      return pinned == null
+        || (
+          pinned is map
+          && pinned.keys().hasAll(['messageId', 'senderId', 'text', 'pinnedBy', 'pinnedAt'])
+          && pinned.keys().hasOnly(['messageId', 'senderId', 'text', 'pinnedBy', 'pinnedAt'])
+          && isValidId(pinned.messageId)
+          && isValidId(pinned.senderId)
+          && pinned.senderId in participants
+          && pinned.text is string
+          && pinned.text.size() >= 1
+          && pinned.text.size() <= 180
+          && isValidId(pinned.pinnedBy)
+          && pinned.pinnedAt is timestamp
+        );
+    }
+
     function isValidConversation(data) {
       return data.keys().hasAll([
           'participants',
@@ -179,7 +196,8 @@ service cloud.firestore {
           'unreadFor',
           'deliveredAt',
           'lastReadAt',
-          'typingAt'
+          'typingAt',
+          'pinnedMessage'
         ])
         && data.participants is list
         && data.participants.size() == 2
@@ -201,7 +219,8 @@ service cloud.firestore {
         && data.unreadFor.size() <= 128
         && isValidReceiptMap(data, 'deliveredAt', data.participants)
         && isValidReceiptMap(data, 'lastReadAt', data.participants)
-        && isValidTypingMap(data, data.participants);
+        && isValidTypingMap(data, data.participants)
+        && (!('pinnedMessage' in data) || isValidPinnedMessage(data.pinnedMessage, data.participants));
     }
 
     function isValidReplyPreview(reply, convId) {
@@ -218,7 +237,7 @@ service cloud.firestore {
 
     function isValidMessage(data, convId) {
       return data.keys().hasAll(['senderId', 'text', 'type', 'status', 'createdAt'])
-        && data.keys().hasOnly(['senderId', 'text', 'type', 'status', 'createdAt', 'replyTo'])
+        && data.keys().hasOnly(['senderId', 'text', 'type', 'status', 'createdAt', 'replyTo', 'forwarded'])
         && isValidId(data.senderId)
         && data.senderId == request.auth.uid
         && data.text is string
@@ -227,7 +246,8 @@ service cloud.firestore {
         && data.type == 'text'
         && data.status == 'sent'
         && data.createdAt is timestamp
-        && (!('replyTo' in data) || isValidReplyPreview(data.replyTo, convId));
+        && (!('replyTo' in data) || isValidReplyPreview(data.replyTo, convId))
+        && (!('forwarded' in data) || data.forwarded is bool);
     }
 
     function isValidDeletedForMap(mapData, participants) {
@@ -353,6 +373,7 @@ service cloud.firestore {
         && !('deliveredAt' in incoming())
         && !('lastReadAt' in incoming())
         && !('typingAt' in incoming())
+        && !('pinnedMessage' in incoming())
         && exists(/databases/$(database)/documents/users/$(incoming().participants[0]))
         && exists(/databases/$(database)/documents/users/$(incoming().participants[1]));
 
@@ -392,6 +413,19 @@ service cloud.firestore {
             existing().lastMessageSenderId == request.auth.uid
             && incoming().lastMessage == 'This message was deleted'
             && incoming().diff(existing()).affectedKeys().hasOnly(['lastMessage', 'updatedAt'])
+          )
+          ||
+          // Action: Pin or unpin a message in the conversation
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['pinnedMessage', 'updatedAt'])
+            && ('pinnedMessage' in incoming())
+            && (
+              incoming().pinnedMessage == null
+              || (
+                incoming().pinnedMessage.pinnedBy == request.auth.uid
+                && incoming().pinnedMessage.pinnedAt == request.time
+              )
+            )
           )
         );
 

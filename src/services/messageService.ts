@@ -50,6 +50,7 @@ function mapMessage(id: string, data: DocumentData): ChatMessage {
     status: 'sent',
     createdAt: data.createdAt ?? null,
     replyTo: mapReplyTo(data.replyTo),
+    forwarded: data.forwarded === true,
     deletedFor: mapDeletedFor(data.deletedFor),
     deletedForEveryone: data.deletedForEveryone === true,
     deletedAt: data.deletedAt ?? null,
@@ -63,6 +64,7 @@ export async function sendMessage(
   rawText: string,
   clientMessageId?: string,
   replyTo?: MessageReplyPreview | null,
+  options?: { forwarded?: boolean },
 ): Promise<string> {
   const text = rawText.trim();
   if (!text) {
@@ -87,6 +89,10 @@ export async function sendMessage(
     status: 'sent',
     createdAt: serverTimestamp(),
   };
+
+  if (options?.forwarded === true) {
+    messagePayload.forwarded = true;
+  }
 
   if (replyTo && replyTo.messageId && replyTo.senderId && replyTo.text.trim()) {
     const cleanReply = replyTo.text.trim();
@@ -115,6 +121,17 @@ export async function sendMessage(
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, `conversations/${conversationId}/messages`);
   }
+}
+
+export async function forwardMessageToConversation(
+  conversationId: string,
+  senderId: string,
+  partnerUid: string,
+  text: string,
+): Promise<string> {
+  return sendMessage(conversationId, senderId, partnerUid, text, undefined, null, {
+    forwarded: true,
+  });
 }
 
 export function subscribeToLatestMessages(

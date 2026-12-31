@@ -15,7 +15,24 @@ import {
 } from 'firebase/firestore';
 import { requireDb, handleFirestoreError, OperationType } from './firebase';
 import { buildConversationId, sortParticipants } from '../utils/conversationId';
-import type { Conversation } from '../types/ping';
+import type { Conversation, PinnedMessage } from '../types/ping';
+
+export const MAX_PINNED_TEXT_LENGTH = 180;
+
+function mapPinnedMessage(raw: unknown): PinnedMessage | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const obj = raw as Record<string, unknown>;
+  const messageId = typeof obj.messageId === 'string' ? obj.messageId.trim() : '';
+  const senderId = typeof obj.senderId === 'string' ? obj.senderId.trim() : '';
+  const text = typeof obj.text === 'string' ? obj.text.trim() : '';
+  const pinnedBy = typeof obj.pinnedBy === 'string' ? obj.pinnedBy.trim() : '';
+  if (!messageId || !senderId || !text || !pinnedBy) return null;
+  const pinnedAt =
+    obj.pinnedAt && typeof obj.pinnedAt === 'object' && 'toMillis' in obj.pinnedAt
+      ? (obj.pinnedAt as Timestamp)
+      : null;
+  return { messageId, senderId, text, pinnedBy, pinnedAt };
+}
 
 function mapTimestampMap(raw: unknown): Record<string, Timestamp | null> {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
@@ -53,6 +70,7 @@ function mapConversation(id: string, data: DocumentData): Conversation {
     deliveredAt: mapTimestampMap(data.deliveredAt),
     lastReadAt: mapTimestampMap(data.lastReadAt),
     typingAt: mapTimestampMap(data.typingAt),
+    pinnedMessage: mapPinnedMessage(data.pinnedMessage),
   };
 }
 
@@ -170,6 +188,48 @@ export async function setConversationTyping(
     });
   } catch {
     // Best-effort typing indicator; ignore transient races/offline states
+  }
+}
+
+export async function pinConversationMessage(
+  conversationId: string,
+  currentUid: string,
+  message: { id: string; senderId: string; text: string },
+): Promise<void> {
+  if (!conversationId || !currentUid || !message.id || !message.senderId) return;
+  const cleanText = message.text.trim();
+  if (!cleanText) return;
+  const truncated =
+    cleanText.length > MAX_PINNED_TEXT_LENGTH
+      ? `${cleanText.slice(0, MAX_PINNED_TEXT_LENGTH - 3)}...`
+      : cleanText;
+  const path = `conversations/${conversationId}`;
+  try {
+    await updateDoc(doc(requireDb(), 'conversations', conversationId), {
+      pinnedMessage: {
+        messageId: message.id,
+        senderId: message.senderId,
+        text: truncated,
+        pinnedBy: currentUid,
+        pinnedAt: serverTimestamp(),
+      },
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function unpinConversationMessage(conversationId: string): Promise<void> {
+  if (!conversationId) return;
+  const path = `conversations/${conversationId}`;
+  try {
+    await updateDoc(doc(requireDb(), 'conversations', conversationId), {
+      pinnedMessage: null,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
   }
 }
 

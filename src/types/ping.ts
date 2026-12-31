@@ -14,6 +14,14 @@ export interface UserProfile {
 
 export type ReceiptStatus = 'sending' | 'sent' | 'delivered' | 'seen' | 'failed';
 
+export interface PinnedMessage {
+  messageId: string;
+  senderId: string;
+  text: string;
+  pinnedBy: string;
+  pinnedAt: Timestamp | null;
+}
+
 export interface Conversation {
   id: string;
   participants: [string, string];
@@ -26,6 +34,7 @@ export interface Conversation {
   deliveredAt?: Record<string, Timestamp | null>;
   lastReadAt?: Record<string, Timestamp | null>;
   typingAt?: Record<string, Timestamp | null>;
+  pinnedMessage?: PinnedMessage | null;
 }
 
 export type MessageDeliveryStatus = 'sending' | 'sent' | 'failed';
@@ -44,6 +53,7 @@ export interface ChatMessage {
   status: MessageDeliveryStatus;
   createdAt: Timestamp | null;
   replyTo?: MessageReplyPreview | null;
+  forwarded?: boolean;
   deletedFor?: Record<string, boolean>;
   deletedForEveryone?: boolean;
   deletedAt?: Timestamp | null;

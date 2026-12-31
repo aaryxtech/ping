@@ -1,5 +1,5 @@
 import { memo, useEffect, useRef, useState, type MouseEvent, type TouchEvent } from 'react';
-import { AlertCircle, Ban, Check, CheckCheck, Clock, Reply, RotateCcw } from 'lucide-react';
+import { AlertCircle, Ban, Check, CheckCheck, Clock, Forward, Reply, RotateCcw } from 'lucide-react';
 import type { Timestamp } from 'firebase/firestore';
 import { formatTimeShort } from '../utils/dateFormatter';
 import type { ChatMessage, ReceiptStatus } from '../types/ping';
@@ -25,6 +25,8 @@ interface MessageBubbleProps {
 const SWIPE_TRIGGER_PX = 44;
 const SWIPE_MAX_PX = 60;
 const LONG_PRESS_MS = 460;
+const DOUBLE_TAP_MS = 320;
+const DOUBLE_TAP_MAX_DIST_PX = 36;
 
 export const MessageBubble = memo(function MessageBubble({
   message,
@@ -52,8 +54,11 @@ export const MessageBubble = memo(function MessageBubble({
   const startXRef = useRef<number | null>(null);
   const startYRef = useRef<number | null>(null);
   const isSwipingRef = useRef(false);
+  const didTouchMoveRef = useRef(false);
   const longPressTimerRef = useRef<number | null>(null);
   const didLongPressRef = useRef(false);
+  const lastTapRef = useRef<{ time: number; x: number; y: number } | null>(null);
+  const didDoubleTapRef = useRef(false);
 
   const canReply = Boolean(onReply && message.status !== 'failed' && !isDeletedForAll && !selectionActive);
   const canSelect = Boolean((onLongPress || onSelectToggle) && message.status === 'sent');
@@ -69,14 +74,32 @@ export const MessageBubble = memo(function MessageBubble({
     return () => clearLongPress();
   }, []);
 
+  const isInteractiveChild = (target: EventTarget | null): boolean => {
+    return target instanceof Element && Boolean(target.closest('button, a, input, textarea'));
+  };
+
+  const triggerSelect = () => {
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      navigator.vibrate(12);
+    }
+    if (selected && onSelectToggle) {
+      onSelectToggle(message);
+    } else if (onLongPress) {
+      onLongPress(message);
+    } else if (onSelectToggle) {
+      onSelectToggle(message);
+    }
+  };
+
   const handleTouchStart = (e: TouchEvent<HTMLDivElement>) => {
     if (e.touches.length !== 1) return;
     startXRef.current = e.touches[0].clientX;
     startYRef.current = e.touches[0].clientY;
     isSwipingRef.current = false;
+    didTouchMoveRef.current = false;
     didLongPressRef.current = false;
 
-    if (canSelect && onLongPress && !selectionActive) {
+    if (canSelect && onLongPress && !selectionActive && !isInteractiveChild(e.target)) {
       clearLongPress();
       longPressTimerRef.current = window.setTimeout(() => {
         didLongPressRef.current = true;
@@ -94,6 +117,7 @@ export const MessageBubble = memo(function MessageBubble({
     const dy = Math.abs(e.touches[0].clientY - startYRef.current);
 
     if (Math.abs(dx) > 10 || dy > 10) {
+      didTouchMoveRef.current = true;
       clearLongPress();
     }
 
@@ -120,15 +144,55 @@ export const MessageBubble = memo(function MessageBubble({
     }
   };
 
-  const handleTouchEnd = () => {
+  const handleTouchEnd = (e: TouchEvent<HTMLDivElement>) => {
     clearLongPress();
-    if (isSwipingRef.current && Math.abs(dragX) >= SWIPE_TRIGGER_PX && onReply) {
+    const wasSwiping = isSwipingRef.current;
+    const moved = didTouchMoveRef.current;
+    const longPressed = didLongPressRef.current;
+    const tapX = startXRef.current;
+    const tapY = startYRef.current;
+
+    if (wasSwiping && Math.abs(dragX) >= SWIPE_TRIGGER_PX && onReply) {
       onReply(message);
+    } else if (
+      canSelect &&
+      !wasSwiping &&
+      !moved &&
+      !longPressed &&
+      !isInteractiveChild(e.target) &&
+      tapX !== null &&
+      tapY !== null
+    ) {
+      const now = Date.now();
+      const prev = lastTapRef.current;
+      if (
+        prev &&
+        now - prev.time <= DOUBLE_TAP_MS &&
+        Math.hypot(tapX - prev.x, tapY - prev.y) <= DOUBLE_TAP_MAX_DIST_PX
+      ) {
+        didDoubleTapRef.current = true;
+        lastTapRef.current = null;
+        triggerSelect();
+      } else {
+        lastTapRef.current = { time: now, x: tapX, y: tapY };
+      }
+    } else {
+      lastTapRef.current = null;
     }
+
     startXRef.current = null;
     startYRef.current = null;
     isSwipingRef.current = false;
+    didTouchMoveRef.current = false;
     setDragX(0);
+  };
+
+  const handleDoubleClick = (e: MouseEvent<HTMLDivElement>) => {
+    if (!canSelect || isInteractiveChild(e.target)) return;
+    if (typeof window !== 'undefined') {
+      window.getSelection?.()?.removeAllRanges();
+    }
+    triggerSelect();
   };
 
   const handleContextMenu = (e: MouseEvent<HTMLDivElement>) => {
@@ -140,6 +204,10 @@ export const MessageBubble = memo(function MessageBubble({
   const handleRowClick = () => {
     if (didLongPressRef.current) {
       didLongPressRef.current = false;
+      return;
+    }
+    if (didDoubleTapRef.current) {
+      didDoubleTapRef.current = false;
       return;
     }
     if (selectionActive && canSelect && onSelectToggle) {
@@ -160,6 +228,7 @@ export const MessageBubble = memo(function MessageBubble({
     <div
       id={`msg-${message.id}`}
       onClick={handleRowClick}
+      onDoubleClick={handleDoubleClick}
       onContextMenu={handleContextMenu}
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
@@ -213,6 +282,17 @@ export const MessageBubble = memo(function MessageBubble({
             </span>
           ) : (
             <>
+              {message.forwarded && (
+                <div
+                  className={`mb-1 inline-flex items-center gap-1 text-[11px] font-medium italic leading-none ${
+                    isOwn ? 'text-white/65' : 'text-[#767682]'
+                  }`}
+                >
+                  <Forward className="w-3 h-3 shrink-0" />
+                  <span>Forwarded</span>
+                </div>
+              )}
+
               {message.replyTo && (
                 <button
                   type="button"

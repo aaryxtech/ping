@@ -1,23 +1,47 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Loader2, Reply, Trash2, X } from 'lucide-react';
+import {
+  ArrowLeft,
+  Copy,
+  Forward,
+  Loader2,
+  MoreVertical,
+  Pin,
+  PinOff,
+  Reply,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { ChatsSidebar } from './ChatsPage';
 import { UserAvatar } from '../components/UserAvatar';
 import { MessageBubble } from '../components/MessageBubble';
 import { MessageComposer } from '../components/MessageComposer';
+import { ForwardModal, type ForwardResult } from '../components/ForwardModal';
 import { ErrorMessage } from '../components/ErrorMessage';
 import { useAuth } from '../hooks/useAuth';
 import { useMessages } from '../hooks/useMessages';
 import { usePresence } from '../hooks/usePresence';
 import { usePartnerTyping, useTypingPublisher } from '../hooks/useTyping';
-import { markConversationRead, subscribeToConversation } from '../services/chatService';
+import {
+  markConversationRead,
+  pinConversationMessage,
+  subscribeToConversation,
+  unpinConversationMessage,
+} from '../services/chatService';
 import { getUserProfile } from '../services/userService';
 import { getPartnerUid } from '../utils/conversationId';
 import { formatLastSeen, formatMessageDateLabel, getMessageDateKey } from '../utils/dateFormatter';
 import { getMessageReceiptStatus, timestampToMillis } from '../utils/readReceipts';
+import { copyTextToClipboard } from '../utils/clipboard';
 import { getReadableErrorMessage } from '../services/firebase';
 import { MAX_REPLY_PREVIEW_LENGTH } from '../services/messageService';
 import type { ChatMessage, Conversation, MessageReplyPreview, UserProfile } from '../types/ping';
+
+interface ToastState {
+  message: string;
+  actionLabel?: string;
+  onAction?: () => void;
+}
 
 export function ChatPage() {
   const { conversationId } = useParams<{ conversationId: string }>();
@@ -33,8 +57,14 @@ export function ChatPage() {
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+  const [forwardText, setForwardText] = useState<string | null>(null);
+  const [pinBusy, setPinBusy] = useState(false);
+  const [toast, setToast] = useState<ToastState | null>(null);
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
   const highlightTimerRef = useRef<number | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+  const moreMenuRef = useRef<HTMLDivElement | null>(null);
 
   const partnerUid =
     conversation && user?.uid ? getPartnerUid(conversation.participants, user.uid) : '';
@@ -80,6 +110,10 @@ export function ChatPage() {
     setSelectedMessage(null);
     setDeleteModalOpen(false);
     setDeleteError(null);
+    setMoreMenuOpen(false);
+    setForwardText(null);
+    setPinBusy(false);
+    setToast(null);
     setHighlightedId(null);
     isInitialScrollDoneRef.current = false;
     prevMessageCountRef.current = 0;
@@ -200,8 +234,44 @@ export function ChatPage() {
       if (highlightTimerRef.current) {
         window.clearTimeout(highlightTimerRef.current);
       }
+      if (toastTimerRef.current) {
+        window.clearTimeout(toastTimerRef.current);
+      }
     };
   }, []);
+
+  const showToast = (message: string, action?: { label: string; onClick: () => void }) => {
+    if (toastTimerRef.current) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    setToast(
+      action
+        ? { message, actionLabel: action.label, onAction: action.onClick }
+        : { message },
+    );
+    toastTimerRef.current = window.setTimeout(() => {
+      setToast(null);
+    }, action ? 4200 : 2400);
+  };
+
+  // Close 3-dot dropdown when clicking outside
+  useEffect(() => {
+    if (!moreMenuOpen) return;
+    const handlePointerDown = (e: MouseEvent) => {
+      if (moreMenuRef.current && !moreMenuRef.current.contains(e.target as Node)) {
+        setMoreMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    return () => document.removeEventListener('mousedown', handlePointerDown);
+  }, [moreMenuOpen]);
+
+  // Close menu if selection is cleared
+  useEffect(() => {
+    if (!selectedMessage) {
+      setMoreMenuOpen(false);
+    }
+  }, [selectedMessage]);
 
   const handleSelectReply = (message: ChatMessage) => {
     const snippet = message.text.trim();
@@ -216,9 +286,14 @@ export function ChatPage() {
     });
   };
 
-  const handleJumpToMessage = (messageId: string) => {
+  const handleJumpToMessage = (messageId: string, warnIfMissing = false) => {
     const el = document.getElementById(`msg-${messageId}`);
-    if (!el) return;
+    if (!el) {
+      if (warnIfMissing) {
+        showToast('Load earlier messages to view this message');
+      }
+      return;
+    }
     el.scrollIntoView({ behavior: 'smooth', block: 'center' });
     setHighlightedId(messageId);
     if (highlightTimerRef.current) {
@@ -232,24 +307,103 @@ export function ChatPage() {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
-      if (deleteModalOpen) {
+      if (moreMenuOpen) {
+        setMoreMenuOpen(false);
+      } else if (deleteModalOpen && !deleting) {
         setDeleteModalOpen(false);
+      } else if (forwardText !== null) {
+        setForwardText(null);
       } else if (selectedMessage) {
         setSelectedMessage(null);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [deleteModalOpen, selectedMessage]);
+  }, [moreMenuOpen, deleteModalOpen, deleting, forwardText, selectedMessage]);
 
   const handleLongPressMessage = (message: ChatMessage) => {
     setDeleteError(null);
+    setMoreMenuOpen(false);
     setSelectedMessage(message);
   };
 
   const handleSelectToggle = (message: ChatMessage) => {
     setDeleteError(null);
+    setMoreMenuOpen(false);
     setSelectedMessage((prev) => (prev?.id === message.id ? null : message));
+  };
+
+  const handleCopySelected = async () => {
+    if (!selectedMessage || selectedMessage.deletedForEveryone) return;
+    setMoreMenuOpen(false);
+    const ok = await copyTextToClipboard(selectedMessage.text);
+    setSelectedMessage(null);
+    showToast(ok ? 'Message copied' : 'Could not copy message');
+  };
+
+  const isSelectedPinned = Boolean(
+    selectedMessage && conversation?.pinnedMessage?.messageId === selectedMessage.id,
+  );
+
+  const handleTogglePinSelected = async () => {
+    if (!conversationId || !user?.uid || !selectedMessage || pinBusy) return;
+    if (!isSelectedPinned && selectedMessage.deletedForEveryone) return;
+
+    const targetMessage = selectedMessage;
+    const unpinning = isSelectedPinned;
+    setMoreMenuOpen(false);
+    setSelectedMessage(null);
+    setPinBusy(true);
+    try {
+      if (unpinning) {
+        await unpinConversationMessage(conversationId);
+        showToast('Message unpinned');
+      } else {
+        await pinConversationMessage(conversationId, user.uid, targetMessage);
+        showToast('Message pinned');
+      }
+    } catch (err) {
+      showToast(getReadableErrorMessage(err, unpinning ? 'Could not unpin message' : 'Could not pin message'));
+    } finally {
+      setPinBusy(false);
+    }
+  };
+
+  const handleUnpinBanner = async () => {
+    if (!conversationId || pinBusy) return;
+    setPinBusy(true);
+    try {
+      await unpinConversationMessage(conversationId);
+      showToast('Message unpinned');
+    } catch (err) {
+      showToast(getReadableErrorMessage(err, 'Could not unpin message'));
+    } finally {
+      setPinBusy(false);
+    }
+  };
+
+  const handleOpenForward = () => {
+    if (!selectedMessage || selectedMessage.deletedForEveryone || !selectedMessage.text.trim()) {
+      return;
+    }
+    setMoreMenuOpen(false);
+    setForwardText(selectedMessage.text);
+    setSelectedMessage(null);
+  };
+
+  const handleForwarded = (result: ForwardResult) => {
+    setForwardText(null);
+    if (result.singleTarget) {
+      const target = result.singleTarget;
+      showToast(`Forwarded to ${target.name}`, {
+        label: 'Open',
+        onClick: () => navigate(`/chat/${target.conversationId}`),
+      });
+    } else if (result.count === 1) {
+      showToast('Message forwarded');
+    } else {
+      showToast(`Forwarded to ${result.count} chats`);
+    }
   };
 
   const handleDeleteForMe = async () => {
@@ -276,8 +430,12 @@ export function ChatPage() {
     setDeleteError(null);
     const latestMsg = messages[messages.length - 1];
     const isLatest = Boolean(latestMsg && latestMsg.id === selectedMessage.id);
+    const wasPinned = conversation?.pinnedMessage?.messageId === selectedMessage.id;
     try {
       await deleteForEveryone(selectedMessage.id, isLatest);
+      if (wasPinned && conversationId) {
+        void unpinConversationMessage(conversationId).catch(() => {});
+      }
       if (replyTo?.messageId === selectedMessage.id) {
         setReplyTo(null);
       }
@@ -313,15 +471,16 @@ export function ChatPage() {
         key={conversationId}
         className="flex-1 min-w-0 h-full min-h-0 flex flex-col ping-backdrop-chats ping-page-in"
       >
-        {/* Conversation Header (transforms into selection action bar on message long-press) */}
+        {/* Conversation Header (transforms into selection action bar on double-tap / long-press) */}
         {selectedMessage ? (
-          <header className="shrink-0 bg-[#f4f1fc]/95 backdrop-blur-md border-b border-[#dfd7f7] px-3 sm:px-5 pt-[max(12px,env(safe-area-inset-top))] pb-3 flex items-center justify-between gap-3 ping-enter-fast">
-            <div className="flex items-center gap-2.5 min-w-0">
+          <header className="relative z-30 shrink-0 bg-[#f4f1fc]/95 backdrop-blur-md border-b border-[#dfd7f7] px-3 sm:px-5 pt-[max(12px,env(safe-area-inset-top))] pb-3 flex items-center justify-between gap-2 ping-enter-fast">
+            <div className="flex items-center gap-2 min-w-0">
               <button
                 type="button"
                 onClick={() => {
                   setSelectedMessage(null);
                   setDeleteModalOpen(false);
+                  setMoreMenuOpen(false);
                 }}
                 aria-label="Cancel selection"
                 className="w-10 h-10 min-w-[40px] min-h-[40px] rounded-full flex items-center justify-center text-[#191750] hover:bg-[#e5defb] cursor-pointer shrink-0 ping-press"
@@ -333,13 +492,14 @@ export function ChatPage() {
               </span>
             </div>
 
-            <div className="flex items-center gap-1.5 shrink-0">
+            <div className="flex items-center gap-0.5 sm:gap-1 shrink-0">
               {!selectedMessage.deletedForEveryone && (
                 <button
                   type="button"
                   onClick={() => {
                     handleSelectReply(selectedMessage);
                     setSelectedMessage(null);
+                    setMoreMenuOpen(false);
                   }}
                   aria-label="Reply to selected message"
                   title="Reply"
@@ -348,9 +508,23 @@ export function ChatPage() {
                   <Reply className="w-5 h-5" />
                 </button>
               )}
+
+              {!selectedMessage.deletedForEveryone && (
+                <button
+                  type="button"
+                  onClick={handleOpenForward}
+                  aria-label="Forward selected message"
+                  title="Forward"
+                  className="w-10 h-10 min-w-[40px] min-h-[40px] rounded-full flex items-center justify-center text-[#191750] hover:bg-[#e5defb] cursor-pointer ping-press"
+                >
+                  <Forward className="w-5 h-5" />
+                </button>
+              )}
+
               <button
                 type="button"
                 onClick={() => {
+                  setMoreMenuOpen(false);
                   setDeleteError(null);
                   setDeleteModalOpen(true);
                 }}
@@ -360,6 +534,62 @@ export function ChatPage() {
               >
                 <Trash2 className="w-5 h-5" />
               </button>
+
+              {!selectedMessage.deletedForEveryone && (
+                <div ref={moreMenuRef} className="relative">
+                  <button
+                    type="button"
+                    onClick={() => setMoreMenuOpen((prev) => !prev)}
+                    aria-label="More message options"
+                    aria-haspopup="menu"
+                    aria-expanded={moreMenuOpen}
+                    title="More options"
+                    className={`w-10 h-10 min-w-[40px] min-h-[40px] rounded-full flex items-center justify-center text-[#191750] cursor-pointer ping-press ${
+                      moreMenuOpen ? 'bg-[#e5defb]' : 'hover:bg-[#e5defb]'
+                    }`}
+                  >
+                    <MoreVertical className="w-5 h-5" />
+                  </button>
+
+                  {moreMenuOpen && (
+                    <div
+                      role="menu"
+                      aria-label="Message actions"
+                      className="absolute right-0 top-12 w-48 rounded-[20px] bg-white border border-[#eae7f4] shadow-[0_14px_38px_-10px_rgba(17,16,40,0.22)] p-1.5 z-40 ping-enter-fast"
+                    >
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => void handleCopySelected()}
+                        className="w-full h-10 px-3.5 rounded-[14px] flex items-center gap-2.5 text-[14px] font-medium text-[#111116] hover:bg-[#f4f1fc] cursor-pointer transition-colors"
+                      >
+                        <Copy className="w-4 h-4 text-[#4328c8] shrink-0" />
+                        <span>Copy</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        role="menuitem"
+                        disabled={pinBusy}
+                        onClick={() => void handleTogglePinSelected()}
+                        className="w-full h-10 px-3.5 rounded-[14px] flex items-center gap-2.5 text-[14px] font-medium text-[#111116] hover:bg-[#f4f1fc] cursor-pointer transition-colors disabled:opacity-50"
+                      >
+                        {isSelectedPinned ? (
+                          <>
+                            <PinOff className="w-4 h-4 text-[#4328c8] shrink-0" />
+                            <span>Unpin</span>
+                          </>
+                        ) : (
+                          <>
+                            <Pin className="w-4 h-4 text-[#4328c8] shrink-0" />
+                            <span>Pin</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           </header>
         ) : (
@@ -411,6 +641,40 @@ export function ChatPage() {
               </div>
             )}
           </header>
+        )}
+
+        {/* Pinned Message Banner */}
+        {!convError && conversation?.pinnedMessage && (
+          <div className="shrink-0 bg-white/95 backdrop-blur-md border-b border-[#ecebf3] px-3 sm:px-5 py-2 flex items-center gap-2.5 ping-enter-fast">
+            <button
+              type="button"
+              onClick={() => handleJumpToMessage(conversation.pinnedMessage!.messageId, true)}
+              className="flex-1 min-w-0 flex items-center gap-2.5 text-left cursor-pointer group"
+            >
+              <span className="w-7 h-7 rounded-full bg-[#f2effa] text-[#4328c8] flex items-center justify-center shrink-0">
+                <Pin className="w-3.5 h-3.5" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-[11px] font-semibold text-[#4328c8] leading-tight truncate">
+                  Pinned ·{' '}
+                  {conversation.pinnedMessage.senderId === user?.uid ? 'You' : partnerName}
+                </span>
+                <span className="block text-[13px] text-[#3f3f4a] leading-snug truncate group-hover:text-[#0b0b0f]">
+                  {conversation.pinnedMessage.text}
+                </span>
+              </span>
+            </button>
+            <button
+              type="button"
+              disabled={pinBusy}
+              onClick={() => void handleUnpinBanner()}
+              aria-label="Unpin message"
+              title="Unpin message"
+              className="w-8 h-8 rounded-full flex items-center justify-center text-[#767682] hover:bg-[#f2effa] hover:text-[#191750] cursor-pointer shrink-0 disabled:opacity-50 ping-press"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         )}
 
         {/* Messages Feed */}
@@ -602,6 +866,41 @@ export function ChatPage() {
               </button>
             </div>
           </div>
+        </div>
+      )}
+      {/* Forward message modal */}
+      {user?.uid && (
+        <ForwardModal
+          open={forwardText !== null}
+          messageText={forwardText ?? ''}
+          currentUid={user.uid}
+          currentConversationId={conversationId}
+          onClose={() => setForwardText(null)}
+          onForwarded={handleForwarded}
+        />
+      )}
+
+      {/* Action toast */}
+      {toast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed left-1/2 -translate-x-1/2 bottom-24 z-50 max-w-[calc(100vw-32px)] px-4 py-2.5 rounded-full bg-[#111118]/95 text-white text-[13.5px] font-medium shadow-[0_12px_30px_-8px_rgba(11,11,18,0.45)] flex items-center gap-3 ping-enter-fast"
+        >
+          <span className="truncate">{toast.message}</span>
+          {toast.actionLabel && toast.onAction && (
+            <button
+              type="button"
+              onClick={() => {
+                const fn = toast.onAction;
+                setToast(null);
+                fn?.();
+              }}
+              className="shrink-0 text-[#c8baf0] hover:text-white font-semibold underline underline-offset-2 cursor-pointer"
+            >
+              {toast.actionLabel}
+            </button>
+          )}
         </div>
       )}
     </div>

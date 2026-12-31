@@ -125,6 +125,17 @@
           "type": "string",
           "maxLength": 128,
           "description": "Firebase UID of the participant who has unread messages, or empty string."
+        },
+        "pinnedMessage": {
+          "type": "object",
+          "description": "Optional pinned message preview shared by both participants (or null when unpinned).",
+          "properties": {
+            "messageId": { "type": "string", "minLength": 1, "maxLength": 128 },
+            "senderId": { "type": "string", "minLength": 1, "maxLength": 128 },
+            "text": { "type": "string", "minLength": 1, "maxLength": 180 },
+            "pinnedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+            "pinnedAt": { "type": "string", "format": "date-time" }
+          }
         }
       },
       "required": [
@@ -169,6 +180,10 @@
           "type": "string",
           "format": "date-time",
           "description": "Server timestamp when the message was created."
+        },
+        "forwarded": {
+          "type": "boolean",
+          "description": "Optional flag indicating the message was forwarded from another chat."
         }
       },
       "required": ["senderId", "text", "type", "status", "createdAt"]
