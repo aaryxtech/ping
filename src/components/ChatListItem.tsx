@@ -1,5 +1,5 @@
 import { memo } from 'react';
-import { ChevronRight } from 'lucide-react';
+import { Check, CheckCheck, ChevronRight } from 'lucide-react';
 import { UserAvatar } from './UserAvatar';
 import { usePresence } from '../hooks/usePresence';
 import { formatChatListTime } from '../utils/dateFormatter';
@@ -16,7 +16,7 @@ export const ChatListItem = memo(function ChatListItem({
   isActive = false,
   onSelect,
 }: ChatListItemProps) {
-  const { conversation, partner, partnerUid, isUnread } = item;
+  const { conversation, partner, partnerUid, isUnread, isLastFromSelf, lastMessageReceipt } = item;
   const presence = usePresence(partnerUid, { live: false });
 
   const title = partner?.displayName || partner?.username || 'PING user';
@@ -64,17 +64,40 @@ export const ChatListItem = memo(function ChatListItem({
         </div>
 
         <div className="mt-0.5 flex items-center justify-between gap-2">
-          <p
-            className={`truncate text-[13.5px] sm:text-[14px] ${
-              isUnread
-                ? 'font-semibold text-[#1c1c24]'
-                : conversation.lastMessage
-                  ? 'text-[#63636e]'
-                  : 'text-[#8b8b96]'
-            }`}
-          >
-            {preview}
-          </p>
+          <div className="min-w-0 flex items-center gap-1">
+            {isLastFromSelf && lastMessageReceipt === 'seen' && (
+              <CheckCheck
+                className="w-3.5 h-3.5 text-[#4328c8] shrink-0"
+                strokeWidth={2.2}
+                aria-label="Seen"
+              />
+            )}
+            {isLastFromSelf && lastMessageReceipt === 'delivered' && (
+              <CheckCheck
+                className="w-3.5 h-3.5 text-[#8c8c98] shrink-0"
+                strokeWidth={2}
+                aria-label="Delivered"
+              />
+            )}
+            {isLastFromSelf && lastMessageReceipt === 'sent' && (
+              <Check
+                className="w-3.5 h-3.5 text-[#8c8c98] shrink-0"
+                strokeWidth={2}
+                aria-label="Sent"
+              />
+            )}
+            <p
+              className={`truncate text-[13.5px] sm:text-[14px] ${
+                isUnread
+                  ? 'font-semibold text-[#1c1c24]'
+                  : conversation.lastMessage
+                    ? 'text-[#63636e]'
+                    : 'text-[#8b8b96]'
+              }`}
+            >
+              {preview}
+            </p>
+          </div>
           <div className="flex items-center gap-1.5 shrink-0">
             {isUnread && (
               <span

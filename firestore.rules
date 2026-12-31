@@ -99,6 +99,36 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
+    function isValidReceiptMap(data, fieldName, participants) {
+      return !(fieldName in data)
+        || (
+          data[fieldName] is map
+          && data[fieldName].keys().size() <= 2
+          && data[fieldName].keys().hasOnly(participants)
+          && (!(participants[0] in data[fieldName]) || data[fieldName][participants[0]] is timestamp)
+          && (!(participants[1] in data[fieldName]) || data[fieldName][participants[1]] is timestamp)
+        );
+    }
+
+    function isOwnReceiptFieldUpdate(fieldName) {
+      return !(fieldName in incoming().diff(existing()).affectedKeys())
+        || (
+          (fieldName in incoming())
+          && (
+            (
+              !(fieldName in existing())
+              && incoming()[fieldName].keys().hasOnly([request.auth.uid])
+              && incoming()[fieldName][request.auth.uid] == request.time
+            )
+            || (
+              (fieldName in existing())
+              && incoming()[fieldName].diff(existing()[fieldName]).affectedKeys().hasOnly([request.auth.uid])
+              && incoming()[fieldName][request.auth.uid] == request.time
+            )
+          )
+        );
+    }
+
     function isValidConversation(data) {
       return data.keys().hasAll([
           'participants',
@@ -116,7 +146,9 @@ service cloud.firestore {
           'lastMessage',
           'lastMessageAt',
           'lastMessageSenderId',
-          'unreadFor'
+          'unreadFor',
+          'deliveredAt',
+          'lastReadAt'
         ])
         && data.participants is list
         && data.participants.size() == 2
@@ -135,7 +167,9 @@ service cloud.firestore {
         && data.lastMessageSenderId is string
         && data.lastMessageSenderId.size() <= 128
         && data.unreadFor is string
-        && data.unreadFor.size() <= 128;
+        && data.unreadFor.size() <= 128
+        && isValidReceiptMap(data, 'deliveredAt', data.participants)
+        && isValidReceiptMap(data, 'lastReadAt', data.participants);
     }
 
     function isValidMessage(data) {
@@ -234,6 +268,8 @@ service cloud.firestore {
         && incoming().lastMessage == ''
         && incoming().lastMessageSenderId == ''
         && incoming().unreadFor == ''
+        && !('deliveredAt' in incoming())
+        && !('lastReadAt' in incoming())
         && exists(/databases/$(database)/documents/users/$(incoming().participants[0]))
         && exists(/databases/$(database)/documents/users/$(incoming().participants[1]));
 
@@ -256,11 +292,15 @@ service cloud.firestore {
             && incoming().diff(existing()).affectedKeys().hasOnly(['lastMessage', 'lastMessageAt', 'lastMessageSenderId', 'unreadFor', 'updatedAt'])
           )
           ||
-          // Action: Mark conversation as read
+          // Action: Mark conversation delivered/seen (caller may only update their own UID timestamp)
           (
-            existing().unreadFor == request.auth.uid
-            && incoming().unreadFor == ''
-            && incoming().diff(existing()).affectedKeys().hasOnly(['unreadFor', 'updatedAt'])
+            incoming().diff(existing()).affectedKeys().hasOnly(['unreadFor', 'deliveredAt', 'lastReadAt', 'updatedAt'])
+            && (
+              incoming().unreadFor == existing().unreadFor
+              || (existing().unreadFor == request.auth.uid && incoming().unreadFor == '')
+            )
+            && isOwnReceiptFieldUpdate('deliveredAt')
+            && isOwnReceiptFieldUpdate('lastReadAt')
           )
         );
 

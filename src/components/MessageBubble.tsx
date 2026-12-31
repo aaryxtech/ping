@@ -1,20 +1,29 @@
 import { memo } from 'react';
-import { AlertCircle, Check, Clock, RotateCcw } from 'lucide-react';
+import { AlertCircle, Check, CheckCheck, Clock, RotateCcw } from 'lucide-react';
+import type { Timestamp } from 'firebase/firestore';
 import { formatTimeShort } from '../utils/dateFormatter';
-import type { ChatMessage } from '../types/ping';
+import type { ChatMessage, ReceiptStatus } from '../types/ping';
 
 interface MessageBubbleProps {
   message: ChatMessage;
   isOwn: boolean;
+  receiptStatus?: ReceiptStatus;
+  seenAt?: Timestamp | null;
+  isLatestOwn?: boolean;
   onRetry?: (messageId: string) => void;
 }
 
 export const MessageBubble = memo(function MessageBubble({
   message,
   isOwn,
+  receiptStatus,
+  seenAt,
+  isLatestOwn = false,
   onRetry,
 }: MessageBubbleProps) {
   const timeText = formatTimeShort(message.createdAt ?? message.localCreatedAtMs);
+  const resolvedStatus: ReceiptStatus = receiptStatus ?? message.status;
+  const seenTimeText = isLatestOwn && resolvedStatus === 'seen' ? formatTimeShort(seenAt) : '';
 
   return (
     <div className={`flex flex-col ping-msg-in ${isOwn ? 'items-end' : 'items-start'}`}>
@@ -31,21 +40,44 @@ export const MessageBubble = memo(function MessageBubble({
       <div className="mt-1 px-1 flex items-center gap-1.5 text-[11.5px] text-[#767682] tabular-nums">
         {timeText && <span>{timeText}</span>}
 
-        {isOwn && message.status === 'sending' && (
+        {isOwn && resolvedStatus === 'sending' && (
           <span className="inline-flex items-center gap-1 text-[#767682]">
             <Clock className="w-3 h-3" />
             <span>Sending</span>
           </span>
         )}
 
-        {isOwn && message.status === 'sent' && (
-          <span className="inline-flex items-center gap-0.5 text-[#767682]">
-            <Check className="w-3 h-3" />
+        {isOwn && resolvedStatus === 'sent' && (
+          <span
+            className="inline-flex items-center gap-0.5 text-[#8a8a96]"
+            aria-label="Sent"
+          >
+            <Check className="w-3.5 h-3.5" strokeWidth={2} />
             <span>Sent</span>
           </span>
         )}
 
-        {isOwn && message.status === 'failed' && (
+        {isOwn && resolvedStatus === 'delivered' && (
+          <span
+            className="inline-flex items-center gap-0.5 text-[#767682]"
+            aria-label="Delivered"
+          >
+            <CheckCheck className="w-3.5 h-3.5" strokeWidth={2} />
+            <span>Delivered</span>
+          </span>
+        )}
+
+        {isOwn && resolvedStatus === 'seen' && (
+          <span
+            className="inline-flex items-center gap-0.5 text-[#4328c8] font-medium"
+            aria-label={seenTimeText ? `Seen at ${seenTimeText}` : 'Seen'}
+          >
+            <CheckCheck className="w-3.5 h-3.5" strokeWidth={2.2} />
+            <span>{seenTimeText ? `Seen ${seenTimeText}` : 'Seen'}</span>
+          </span>
+        )}
+
+        {isOwn && resolvedStatus === 'failed' && (
           <div className="inline-flex items-center gap-1.5 text-[#c62828]">
             <AlertCircle className="w-3 h-3" />
             <span>Failed</span>

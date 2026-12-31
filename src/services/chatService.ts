@@ -10,11 +10,27 @@ import {
   updateDoc,
   where,
   type DocumentData,
+  type Timestamp,
   type Unsubscribe,
 } from 'firebase/firestore';
 import { requireDb, handleFirestoreError, OperationType } from './firebase';
 import { buildConversationId, sortParticipants } from '../utils/conversationId';
 import type { Conversation } from '../types/ping';
+
+function mapTimestampMap(raw: unknown): Record<string, Timestamp | null> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return {};
+  }
+  const result: Record<string, Timestamp | null> = {};
+  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (value && typeof value === 'object' && 'toMillis' in value) {
+      result[key] = value as Timestamp;
+    } else {
+      result[key] = null;
+    }
+  }
+  return result;
+}
 
 function mapConversation(id: string, data: DocumentData): Conversation {
   const participants = Array.isArray(data.participants)
@@ -34,6 +50,8 @@ function mapConversation(id: string, data: DocumentData): Conversation {
     lastMessageSenderId:
       typeof data.lastMessageSenderId === 'string' ? data.lastMessageSenderId : '',
     unreadFor: typeof data.unreadFor === 'string' ? data.unreadFor : '',
+    deliveredAt: mapTimestampMap(data.deliveredAt),
+    lastReadAt: mapTimestampMap(data.lastReadAt),
   };
 }
 
@@ -99,7 +117,7 @@ export async function getOrCreateConversation(
   }
 }
 
-export async function markConversationRead(
+export async function markConversationDelivered(
   conversationId: string,
   currentUid: string,
 ): Promise<void> {
@@ -107,9 +125,31 @@ export async function markConversationRead(
   const convRef = doc(requireDb(), 'conversations', conversationId);
   try {
     await updateDoc(convRef, {
-      unreadFor: '',
+      [`deliveredAt.${currentUid}`]: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
+  } catch {
+    // Best-effort delivery acknowledgement; ignore benign races
+  }
+}
+
+export async function markConversationRead(
+  conversationId: string,
+  currentUid: string,
+  clearUnread = true,
+): Promise<void> {
+  if (!conversationId || !currentUid) return;
+  const convRef = doc(requireDb(), 'conversations', conversationId);
+  const payload: Record<string, unknown> = {
+    [`deliveredAt.${currentUid}`]: serverTimestamp(),
+    [`lastReadAt.${currentUid}`]: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+  if (clearUnread) {
+    payload.unreadFor = '';
+  }
+  try {
+    await updateDoc(convRef, payload);
   } catch {
     // Ignore benign race if already marked read or no longer unread for this user
   }

@@ -12,6 +12,8 @@ export interface UserProfile {
   updatedAt: Timestamp | null;
 }
 
+export type ReceiptStatus = 'sending' | 'sent' | 'delivered' | 'seen' | 'failed';
+
 export interface Conversation {
   id: string;
   participants: [string, string];
@@ -21,6 +23,8 @@ export interface Conversation {
   lastMessageAt: Timestamp | null;
   lastMessageSenderId: string;
   unreadFor: string;
+  deliveredAt?: Record<string, Timestamp | null>;
+  lastReadAt?: Record<string, Timestamp | null>;
 }
 
 export type MessageDeliveryStatus = 'sending' | 'sent' | 'failed';
@@ -48,4 +52,6 @@ export interface ConversationWithPartner {
   partner: UserProfile | null;
   partnerUid: string;
   isUnread: boolean;
+  isLastFromSelf: boolean;
+  lastMessageReceipt: ReceiptStatus | null;
 }

@@ -13,6 +13,7 @@ import { markConversationRead, subscribeToConversation } from '../services/chatS
 import { getUserProfile } from '../services/userService';
 import { getPartnerUid } from '../utils/conversationId';
 import { formatLastSeen } from '../utils/dateFormatter';
+import { getMessageReceiptStatus, timestampToMillis } from '../utils/readReceipts';
 import { getReadableErrorMessage } from '../services/firebase';
 import type { Conversation, UserProfile } from '../types/ping';
 
@@ -38,6 +39,18 @@ export function ChatPage() {
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const prevMessageCountRef = useRef(0);
   const isInitialScrollDoneRef = useRef(false);
+  const readSentMarkerRef = useRef<string>('');
+  const [isTabVisible, setIsTabVisible] = useState(() =>
+    typeof document !== 'undefined' ? document.visibilityState === 'visible' : true,
+  );
+
+  useEffect(() => {
+    const onVisibilityChange = () => {
+      setIsTabVisible(document.visibilityState === 'visible');
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', onVisibilityChange);
+  }, []);
 
   // Subscribe to conversation metadata
   useEffect(() => {
@@ -46,6 +59,7 @@ export function ChatPage() {
     setConvError(null);
     isInitialScrollDoneRef.current = false;
     prevMessageCountRef.current = 0;
+    readSentMarkerRef.current = '';
 
     if (!conversationId || !user?.uid) {
       setConvLoading(false);
@@ -95,13 +109,28 @@ export function ChatPage() {
     };
   }, [partnerUid]);
 
-  // Clear unread indicator when viewing conversation
+  // Mark conversation read with Firestore server timestamp when actively viewing it
   useEffect(() => {
-    if (!conversationId || !user?.uid || !conversation) return;
-    if (conversation.unreadFor === user.uid) {
-      void markConversationRead(conversationId, user.uid);
-    }
-  }, [conversationId, user?.uid, conversation]);
+    if (!conversationId || !user?.uid || !conversation || !isTabVisible) return;
+
+    const isUnreadForMe = conversation.unreadFor === user.uid;
+    const isPartnerLast = Boolean(
+      conversation.lastMessage &&
+        conversation.lastMessageSenderId &&
+        conversation.lastMessageSenderId !== user.uid,
+    );
+    const lastMsgMs = timestampToMillis(conversation.lastMessageAt) ?? 0;
+    const myReadMs = timestampToMillis(conversation.lastReadAt?.[user.uid]) ?? 0;
+    const needsReadTimestamp = isPartnerLast && lastMsgMs > myReadMs;
+
+    if (!isUnreadForMe && !needsReadTimestamp) return;
+
+    const marker = `${conversationId}:${lastMsgMs}:${isUnreadForMe ? 1 : 0}`;
+    if (readSentMarkerRef.current === marker) return;
+    readSentMarkerRef.current = marker;
+
+    void markConversationRead(conversationId, user.uid, isUnreadForMe);
+  }, [conversationId, user?.uid, conversation, isTabVisible]);
 
   // Smart auto-scroll to latest message
   useEffect(() => {
@@ -248,18 +277,40 @@ export function ChatPage() {
               </div>
             )}
 
-            {!convError && messages.length > 0 && (
-              <div className="space-y-3">
-                {messages.map((message) => (
-                  <MessageBubble
-                    key={message.id}
-                    message={message}
-                    isOwn={message.senderId === user?.uid}
-                    onRetry={handleRetry}
-                  />
-                ))}
-              </div>
-            )}
+            {!convError && messages.length > 0 && (() => {
+              let latestOwnId = '';
+              for (let i = messages.length - 1; i >= 0; i -= 1) {
+                if (messages[i].senderId === user?.uid) {
+                  latestOwnId = messages[i].id;
+                  break;
+                }
+              }
+              const partnerReadAt = partnerUid
+                ? conversation?.lastReadAt?.[partnerUid] ?? null
+                : null;
+
+              return (
+                <div className="space-y-3">
+                  {messages.map((message) => {
+                    const isOwn = message.senderId === user?.uid;
+                    const receiptStatus = isOwn
+                      ? getMessageReceiptStatus(message, conversation, partnerUid)
+                      : undefined;
+                    return (
+                      <MessageBubble
+                        key={message.id}
+                        message={message}
+                        isOwn={isOwn}
+                        receiptStatus={receiptStatus}
+                        seenAt={isOwn ? partnerReadAt : null}
+                        isLatestOwn={isOwn && message.id === latestOwnId}
+                        onRetry={handleRetry}
+                      />
+                    );
+                  })}
+                </div>
+              );
+            })()}
 
             <div ref={bottomRef} />
           </div>
