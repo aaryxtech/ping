@@ -1,5 +1,13 @@
 import { initializeApp, type FirebaseApp } from 'firebase/app';
-import { getAuth, browserLocalPersistence, setPersistence, type Auth } from 'firebase/auth';
+import {
+  initializeAuth,
+  getAuth,
+  indexedDBLocalPersistence,
+  browserLocalPersistence,
+  browserSessionPersistence,
+  browserPopupRedirectResolver,
+  type Auth,
+} from 'firebase/auth';
 import {
   getFirestore,
   doc,
@@ -51,11 +59,19 @@ if (isFirebaseConfigured) {
     appId: resolvedConfig.appId,
   });
 
-  auth = getAuth(app);
-  // Persist Google sessions across reloads & browser restarts
-  setPersistence(auth, browserLocalPersistence).catch(() => {
-    // Non-fatal in restricted iframe environments
-  });
+  // Lock in durable persistence before any listener or sign-in call so Chrome never drops sessions
+  try {
+    auth = initializeAuth(app, {
+      persistence: [
+        indexedDBLocalPersistence,
+        browserLocalPersistence,
+        browserSessionPersistence,
+      ],
+      popupRedirectResolver: browserPopupRedirectResolver,
+    });
+  } catch {
+    auth = getAuth(app);
+  }
 
   // Explicitly pass named firestoreDatabaseId when configured
   db = resolvedConfig.firestoreDatabaseId

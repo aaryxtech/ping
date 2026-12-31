@@ -22,6 +22,59 @@ import {
 } from '../services/presenceService';
 import type { UserProfile } from '../types/ping';
 
+const PROFILE_CACHE_PREFIX = 'ping_cached_profile_';
+
+function readCachedProfile(uid: string): UserProfile | null {
+  try {
+    const raw = window.localStorage.getItem(`${PROFILE_CACHE_PREFIX}${uid}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<UserProfile>;
+    if (parsed.uid !== uid || !parsed.username || !parsed.usernameLower) return null;
+    return {
+      uid: parsed.uid,
+      username: String(parsed.username),
+      usernameLower: String(parsed.usernameLower),
+      displayName: String(parsed.displayName || parsed.username),
+      photoURL: typeof parsed.photoURL === 'string' ? parsed.photoURL : '',
+      usePhoto: Boolean(parsed.usePhoto),
+      isActive: parsed.isActive !== false,
+      createdAt: null,
+      updatedAt: null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedProfile(profile: UserProfile): void {
+  try {
+    window.localStorage.setItem(
+      `${PROFILE_CACHE_PREFIX}${profile.uid}`,
+      JSON.stringify({
+        uid: profile.uid,
+        username: profile.username,
+        usernameLower: profile.usernameLower,
+        displayName: profile.displayName,
+        photoURL: profile.photoURL,
+        usePhoto: profile.usePhoto,
+        isActive: profile.isActive,
+      }),
+    );
+  } catch {
+    // Ignore storage quota / privacy mode errors
+  }
+}
+
+function clearCachedProfile(uid?: string): void {
+  try {
+    if (uid) {
+      window.localStorage.removeItem(`${PROFILE_CACHE_PREFIX}${uid}`);
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 export interface AuthContextValue {
   user: User | null;
   profile: UserProfile | null;
@@ -68,51 +121,82 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
 
+    const authInstance = auth;
     let active = true;
-    void consumePendingRedirectResult();
+    let unsubscribe: (() => void) | null = null;
 
-    const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
-      if (!active) return;
-
-      if (presenceCleanupRef.current) {
-        presenceCleanupRef.current();
-        presenceCleanupRef.current = null;
-      }
-
-      setUser(firebaseUser);
-
-      if (!firebaseUser) {
-        setProfileState(null);
-        setProfileLoading(false);
-        setAuthReady(true);
-        return;
-      }
-
+    const loadProfileForUser = async (firebaseUser: User) => {
       setProfileLoading(true);
       try {
         const fetched = await getUserProfile(firebaseUser.uid);
         if (!active) return;
         setProfileState(fetched);
         if (fetched) {
+          writeCachedProfile(fetched);
           presenceCleanupRef.current = startPresenceTracking(firebaseUser.uid);
+        } else {
+          clearCachedProfile(firebaseUser.uid);
         }
       } catch (err) {
         if (import.meta.env.DEV) {
           console.error('Failed to load user profile:', err);
         }
         if (!active) return;
-        setProfileState(null);
+        // Keep cached non-sensitive profile on transient offline/network errors so the user is never dropped to /username
+        const fallback = readCachedProfile(firebaseUser.uid);
+        setProfileState((prev) => (prev?.uid === firebaseUser.uid ? prev : fallback));
       } finally {
         if (active) {
           setProfileLoading(false);
           setAuthReady(true);
         }
       }
-    });
+    };
+
+    const boot = async () => {
+      try {
+        await authInstance.authStateReady();
+      } catch {
+        // Proceed to listener even if storage readiness check threw
+      }
+      if (!active) return;
+      void consumePendingRedirectResult();
+
+      unsubscribe = onAuthStateChanged(authInstance, async (firebaseUser) => {
+        if (!active) return;
+
+        if (presenceCleanupRef.current) {
+          presenceCleanupRef.current();
+          presenceCleanupRef.current = null;
+        }
+
+        setUser(firebaseUser);
+
+        if (!firebaseUser) {
+          setProfileState(null);
+          setProfileLoading(false);
+          setAuthReady(true);
+          return;
+        }
+
+        await loadProfileForUser(firebaseUser);
+      });
+    };
+
+    void boot();
+
+    const retryOnOnline = () => {
+      const current = authInstance.currentUser;
+      if (current && active) {
+        void loadProfileForUser(current);
+      }
+    };
+    window.addEventListener('online', retryOnOnline);
 
     return () => {
       active = false;
-      unsubscribe();
+      window.removeEventListener('online', retryOnOnline);
+      unsubscribe?.();
       if (presenceCleanupRef.current) {
         presenceCleanupRef.current();
         presenceCleanupRef.current = null;
@@ -141,6 +225,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (auth) {
       await signOutUser();
     }
+    clearCachedProfile(currentUid);
     clearPresenceCache();
     setProfileState(null);
     setUser(null);
@@ -148,6 +233,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const setProfile = useCallback(
     (newProfile: UserProfile) => {
+      writeCachedProfile(newProfile);
       setProfileState(newProfile);
       if (presenceCleanupRef.current) {
         presenceCleanupRef.current();
@@ -164,6 +250,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const currentUid = auth?.currentUser?.uid;
     if (!currentUid) return null;
     const fetched = await getUserProfile(currentUid);
+    if (fetched) {
+      writeCachedProfile(fetched);
+    }
     setProfileState(fetched);
     return fetched;
   }, []);

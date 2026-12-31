@@ -1,5 +1,6 @@
 import {
   GoogleAuthProvider,
+  browserPopupRedirectResolver,
   signInWithPopup,
   signInWithRedirect,
   getRedirectResult,
@@ -44,7 +45,9 @@ export function resolveAuthError(error: unknown): string {
 
 export async function consumePendingRedirectResult(): Promise<User | null> {
   try {
-    const result = await getRedirectResult(requireAuth());
+    const authInstance = requireAuth();
+    await authInstance.authStateReady();
+    const result = await getRedirectResult(authInstance, browserPopupRedirectResolver);
     return result?.user ?? null;
   } catch {
     return null;
@@ -57,7 +60,11 @@ export async function signInWithGoogle(): Promise<User> {
   }
   signInInFlight = true;
   try {
-    const credential = await signInWithPopup(requireAuth(), googleProvider);
+    const credential = await signInWithPopup(
+      requireAuth(),
+      googleProvider,
+      browserPopupRedirectResolver,
+    );
     return credential.user;
   } catch (error) {
     const code =
@@ -67,7 +74,7 @@ export async function signInWithGoogle(): Promise<User> {
 
     // Only attempt redirect fallback when popups are explicitly blocked outside an embedded iframe
     if (code === 'auth/popup-blocked' && window.self === window.top) {
-      await signInWithRedirect(requireAuth(), googleProvider);
+      await signInWithRedirect(requireAuth(), googleProvider, browserPopupRedirectResolver);
       throw new Error('REDIRECT_STARTED');
     }
     throw error;
