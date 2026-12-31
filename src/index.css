@@ -266,6 +266,31 @@
   border-radius: 22px;
 }
 
+@keyframes pingTypingDot {
+  0%,
+  60%,
+  100% {
+    opacity: 0.35;
+    transform: translate3d(0, 0, 0);
+  }
+  30% {
+    opacity: 1;
+    transform: translate3d(0, -3px, 0);
+  }
+}
+
+.ping-typing-dot {
+  animation: pingTypingDot 1150ms ease-in-out infinite;
+}
+
+.ping-typing-dot-2 {
+  animation-delay: 150ms;
+}
+
+.ping-typing-dot-3 {
+  animation-delay: 300ms;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .ping-enter,
   .ping-enter-fast,
@@ -273,6 +298,7 @@
   .ping-route-fade,
   .ping-page-in,
   .ping-msg-highlight,
+  .ping-typing-dot,
   .ping-splash-logo,
   .ping-splash-tagline,
   .ping-splash-ripple,

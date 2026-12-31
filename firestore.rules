@@ -129,6 +129,36 @@ service cloud.firestore {
         );
     }
 
+    function isValidTypingMap(data, participants) {
+      return !('typingAt' in data)
+        || (
+          data.typingAt is map
+          && data.typingAt.keys().size() <= 2
+          && data.typingAt.keys().hasOnly(participants)
+          && (!(participants[0] in data.typingAt) || data.typingAt[participants[0]] is timestamp || data.typingAt[participants[0]] == null)
+          && (!(participants[1] in data.typingAt) || data.typingAt[participants[1]] is timestamp || data.typingAt[participants[1]] == null)
+        );
+    }
+
+    function isOwnTypingFieldUpdate() {
+      return !('typingAt' in incoming().diff(existing()).affectedKeys())
+        || (
+          ('typingAt' in incoming())
+          && (
+            (
+              !('typingAt' in existing())
+              && incoming().typingAt.keys().hasOnly([request.auth.uid])
+              && (incoming().typingAt[request.auth.uid] == request.time || incoming().typingAt[request.auth.uid] == null)
+            )
+            || (
+              ('typingAt' in existing())
+              && incoming().typingAt.diff(existing().typingAt).affectedKeys().hasOnly([request.auth.uid])
+              && (incoming().typingAt[request.auth.uid] == request.time || incoming().typingAt[request.auth.uid] == null)
+            )
+          )
+        );
+    }
+
     function isValidConversation(data) {
       return data.keys().hasAll([
           'participants',
@@ -148,7 +178,8 @@ service cloud.firestore {
           'lastMessageSenderId',
           'unreadFor',
           'deliveredAt',
-          'lastReadAt'
+          'lastReadAt',
+          'typingAt'
         ])
         && data.participants is list
         && data.participants.size() == 2
@@ -169,7 +200,8 @@ service cloud.firestore {
         && data.unreadFor is string
         && data.unreadFor.size() <= 128
         && isValidReceiptMap(data, 'deliveredAt', data.participants)
-        && isValidReceiptMap(data, 'lastReadAt', data.participants);
+        && isValidReceiptMap(data, 'lastReadAt', data.participants)
+        && isValidTypingMap(data, data.participants);
     }
 
     function isValidReplyPreview(reply, convId) {
@@ -283,6 +315,7 @@ service cloud.firestore {
         && incoming().unreadFor == ''
         && !('deliveredAt' in incoming())
         && !('lastReadAt' in incoming())
+        && !('typingAt' in incoming())
         && exists(/databases/$(database)/documents/users/$(incoming().participants[0]))
         && exists(/databases/$(database)/documents/users/$(incoming().participants[1]));
 
@@ -305,15 +338,16 @@ service cloud.firestore {
             && incoming().diff(existing()).affectedKeys().hasOnly(['lastMessage', 'lastMessageAt', 'lastMessageSenderId', 'unreadFor', 'updatedAt'])
           )
           ||
-          // Action: Mark conversation delivered/seen (caller may only update their own UID timestamp)
+          // Action: Mark conversation delivered/seen or update typing status (caller may only update their own UID)
           (
-            incoming().diff(existing()).affectedKeys().hasOnly(['unreadFor', 'deliveredAt', 'lastReadAt', 'updatedAt'])
+            incoming().diff(existing()).affectedKeys().hasOnly(['unreadFor', 'deliveredAt', 'lastReadAt', 'typingAt', 'updatedAt'])
             && (
               incoming().unreadFor == existing().unreadFor
               || (existing().unreadFor == request.auth.uid && incoming().unreadFor == '')
             )
             && isOwnReceiptFieldUpdate('deliveredAt')
             && isOwnReceiptFieldUpdate('lastReadAt')
+            && isOwnTypingFieldUpdate()
           )
         );
 

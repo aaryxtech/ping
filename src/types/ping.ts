@@ -25,6 +25,7 @@ export interface Conversation {
   unreadFor: string;
   deliveredAt?: Record<string, Timestamp | null>;
   lastReadAt?: Record<string, Timestamp | null>;
+  typingAt?: Record<string, Timestamp | null>;
 }
 
 export type MessageDeliveryStatus = 'sending' | 'sent' | 'failed';

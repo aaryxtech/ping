@@ -9,6 +9,7 @@ interface MessageComposerProps {
   replyTo?: MessageReplyPreview | null;
   replyAuthorLabel?: string;
   onCancelReply?: () => void;
+  onTypingChange?: (isTyping: boolean) => void;
 }
 
 export function MessageComposer({
@@ -17,6 +18,7 @@ export function MessageComposer({
   replyTo = null,
   replyAuthorLabel = '',
   onCancelReply,
+  onTypingChange,
 }: MessageComposerProps) {
   const [text, setText] = useState('');
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -33,6 +35,7 @@ export function MessageComposer({
     if (!canSend) return;
     const payload = trimmed;
     setText('');
+    onTypingChange?.(false);
     void onSend(payload);
   };
 
@@ -83,7 +86,12 @@ export function MessageComposer({
             <textarea
               ref={textareaRef}
               value={text}
-              onChange={(e) => setText(e.target.value)}
+              onChange={(e) => {
+                const next = e.target.value;
+                setText(next);
+                onTypingChange?.(Boolean(next.trim()));
+              }}
+              onBlur={() => onTypingChange?.(false)}
               onKeyDown={handleKeyDown}
               rows={1}
               maxLength={MAX_MESSAGE_LENGTH}

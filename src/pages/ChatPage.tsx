@@ -9,6 +9,7 @@ import { ErrorMessage } from '../components/ErrorMessage';
 import { useAuth } from '../hooks/useAuth';
 import { useMessages } from '../hooks/useMessages';
 import { usePresence } from '../hooks/usePresence';
+import { usePartnerTyping, useTypingPublisher } from '../hooks/useTyping';
 import { markConversationRead, subscribeToConversation } from '../services/chatService';
 import { getUserProfile } from '../services/userService';
 import { getPartnerUid } from '../utils/conversationId';
@@ -34,6 +35,8 @@ export function ChatPage() {
   const partnerUid =
     conversation && user?.uid ? getPartnerUid(conversation.participants, user.uid) : '';
   const presence = usePresence(partnerUid || undefined, { live: true });
+  const isPartnerTyping = usePartnerTyping(conversation, partnerUid);
+  const { notifyTyping, stopTyping } = useTypingPublisher(conversationId, user?.uid);
   const { messages, loading, loadingMore, hasMore, error, loadMore, send, retry } = useMessages(
     conversationId,
     user?.uid,
@@ -169,8 +172,9 @@ export function ChatPage() {
       : presence.state === 'offline'
         ? formatLastSeen(presence.lastChanged)
         : 'Status unknown';
-  const partnerSubtitle =
-    presence.state === 'online'
+  const partnerSubtitle = isPartnerTyping
+    ? 'Typing...'
+    : presence.state === 'online'
       ? 'Online'
       : partner?.username
         ? `@${partner.username} · ${presenceText}`
@@ -212,6 +216,7 @@ export function ChatPage() {
 
   const handleSend = async (text: string) => {
     if (!partnerUid) return;
+    stopTyping(false);
     const currentReply = replyTo;
     setReplyTo(null);
     await send(partnerUid, text, currentReply);
@@ -268,7 +273,11 @@ export function ChatPage() {
                 </h1>
                 <p
                   className={`truncate text-[12.5px] leading-tight mt-0.5 ${
-                    presence.state === 'online' ? 'text-[#15803d] font-medium' : 'text-[#63636e]'
+                    isPartnerTyping
+                      ? 'text-[#4328c8] font-medium'
+                      : presence.state === 'online'
+                        ? 'text-[#15803d] font-medium'
+                        : 'text-[#63636e]'
                   }`}
                 >
                   {partnerSubtitle}
@@ -375,6 +384,19 @@ export function ChatPage() {
               );
             })()}
 
+            {!convError && isPartnerTyping && (
+              <div className="mt-3 flex items-start ping-msg-in" aria-live="polite">
+                <div
+                  aria-label={`${partnerName} is typing`}
+                  className="px-4 py-3 rounded-[20px] rounded-bl-[6px] bg-white border border-[#ecebf3] ping-card-shadow inline-flex items-center gap-1.5"
+                >
+                  <span className="ping-typing-dot w-2 h-2 rounded-full bg-[#7d6cd6]" />
+                  <span className="ping-typing-dot ping-typing-dot-2 w-2 h-2 rounded-full bg-[#7d6cd6]" />
+                  <span className="ping-typing-dot ping-typing-dot-3 w-2 h-2 rounded-full bg-[#7d6cd6]" />
+                </div>
+              </div>
+            )}
+
             <div ref={bottomRef} />
           </div>
         </div>
@@ -387,6 +409,7 @@ export function ChatPage() {
             replyTo={replyTo}
             replyAuthorLabel={replyTo?.senderId === user?.uid ? 'You' : partnerName}
             onCancelReply={() => setReplyTo(null)}
+            onTypingChange={notifyTyping}
           />
         )}
       </section>

@@ -52,6 +52,7 @@ function mapConversation(id: string, data: DocumentData): Conversation {
     unreadFor: typeof data.unreadFor === 'string' ? data.unreadFor : '',
     deliveredAt: mapTimestampMap(data.deliveredAt),
     lastReadAt: mapTimestampMap(data.lastReadAt),
+    typingAt: mapTimestampMap(data.typingAt),
   };
 }
 
@@ -152,6 +153,23 @@ export async function markConversationRead(
     await updateDoc(convRef, payload);
   } catch {
     // Ignore benign race if already marked read or no longer unread for this user
+  }
+}
+
+export async function setConversationTyping(
+  conversationId: string,
+  currentUid: string,
+  isTyping: boolean,
+): Promise<void> {
+  if (!conversationId || !currentUid) return;
+  const convRef = doc(requireDb(), 'conversations', conversationId);
+  try {
+    await updateDoc(convRef, {
+      [`typingAt.${currentUid}`]: isTyping ? serverTimestamp() : null,
+      updatedAt: serverTimestamp(),
+    });
+  } catch {
+    // Best-effort typing indicator; ignore transient races/offline states
   }
 }
 
