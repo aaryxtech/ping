@@ -100,7 +100,7 @@ export function ChatsSidebar({ activeConversationId }: { activeConversationId?: 
   };
 
   return (
-    <div className="h-full min-h-0 flex flex-col ping-backdrop-chats">
+    <div className="relative h-full min-h-0 flex flex-col ping-backdrop-chats">
       {/* Focused header: responsive across 320px phones to wide desktops, smooth scroll elevation */}
       <header
         className={`shrink-0 sticky top-0 z-20 px-4 sm:px-5 pt-[max(12px,env(safe-area-inset-top))] pb-2.5 sm:pb-3 flex items-center justify-between gap-2 sm:gap-3 border-b transition-[background-color,border-color,backdrop-filter] duration-200 ${
@@ -141,7 +141,7 @@ export function ChatsSidebar({ activeConversationId }: { activeConversationId?: 
         </div>
       </header>
 
-      <div ref={scrollRef} className="flex-1 min-h-0 overflow-y-auto ping-scroll px-4 sm:px-5 pb-4">
+      <div ref={scrollRef} className="flex-1 min-h-0 overflow-y-auto ping-scroll px-4 sm:px-5 pb-24">
         <section className="pt-3 sm:pt-4 pb-5 sm:pb-6 text-center ping-enter">
           <h1 className="text-[clamp(1.85rem,7.2vw,2.15rem)] leading-[1.1] font-bold tracking-[-0.03em] text-[#0b0b0f] text-balance">
             Just chat.
