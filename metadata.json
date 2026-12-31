@@ -1,0 +1,6 @@
+{
+  "name": "PING",
+  "description": "Just chat. Nothing else. A minimal, real-time private messaging app with unique usernames and instant one-to-one conversations.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

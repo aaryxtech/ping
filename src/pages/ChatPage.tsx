@@ -1,0 +1,275 @@
+import { useEffect, useRef, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import { ArrowLeft, Loader2 } from 'lucide-react';
+import { ChatsSidebar } from './ChatsPage';
+import { UserAvatar } from '../components/UserAvatar';
+import { MessageBubble } from '../components/MessageBubble';
+import { MessageComposer } from '../components/MessageComposer';
+import { ErrorMessage } from '../components/ErrorMessage';
+import { useAuth } from '../hooks/useAuth';
+import { useMessages } from '../hooks/useMessages';
+import { usePresence } from '../hooks/usePresence';
+import { markConversationRead, subscribeToConversation } from '../services/chatService';
+import { getUserProfile } from '../services/userService';
+import { getPartnerUid } from '../utils/conversationId';
+import { formatLastSeen } from '../utils/dateFormatter';
+import { getReadableErrorMessage } from '../services/firebase';
+import type { Conversation, UserProfile } from '../types/ping';
+
+export function ChatPage() {
+  const { conversationId } = useParams<{ conversationId: string }>();
+  const { user } = useAuth();
+  const navigate = useNavigate();
+
+  const [conversation, setConversation] = useState<Conversation | null>(null);
+  const [partner, setPartner] = useState<UserProfile | null>(null);
+  const [convLoading, setConvLoading] = useState(true);
+  const [convError, setConvError] = useState<string | null>(null);
+
+  const partnerUid =
+    conversation && user?.uid ? getPartnerUid(conversation.participants, user.uid) : '';
+  const presence = usePresence(partnerUid || undefined, { live: true });
+  const { messages, loading, loadingMore, hasMore, error, loadMore, send, retry } = useMessages(
+    conversationId,
+    user?.uid,
+  );
+
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const bottomRef = useRef<HTMLDivElement | null>(null);
+  const prevMessageCountRef = useRef(0);
+  const isInitialScrollDoneRef = useRef(false);
+
+  // Subscribe to conversation metadata
+  useEffect(() => {
+    setConversation(null);
+    setPartner(null);
+    setConvError(null);
+    isInitialScrollDoneRef.current = false;
+    prevMessageCountRef.current = 0;
+
+    if (!conversationId || !user?.uid) {
+      setConvLoading(false);
+      return;
+    }
+
+    setConvLoading(true);
+    const unsub = subscribeToConversation(
+      conversationId,
+      (conv) => {
+        if (!conv) {
+          setConvError('Conversation not found.');
+          setConversation(null);
+          setConvLoading(false);
+          return;
+        }
+        if (!conv.participants.includes(user.uid)) {
+          setConvError('You do not have access to this conversation.');
+          setConversation(null);
+          setConvLoading(false);
+          return;
+        }
+        setConversation(conv);
+        setConvError(null);
+        setConvLoading(false);
+      },
+      (err) => {
+        setConvError(getReadableErrorMessage(err, 'Unable to open this conversation.'));
+        setConvLoading(false);
+      },
+    );
+
+    return () => unsub();
+  }, [conversationId, user?.uid]);
+
+  // Fetch partner public profile
+  useEffect(() => {
+    if (!partnerUid) return;
+    let active = true;
+    void getUserProfile(partnerUid)
+      .then((profile) => {
+        if (active) setPartner(profile);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [partnerUid]);
+
+  // Clear unread indicator when viewing conversation
+  useEffect(() => {
+    if (!conversationId || !user?.uid || !conversation) return;
+    if (conversation.unreadFor === user.uid) {
+      void markConversationRead(conversationId, user.uid);
+    }
+  }, [conversationId, user?.uid, conversation]);
+
+  // Smart auto-scroll to latest message
+  useEffect(() => {
+    if (loading || messages.length === 0) return;
+
+    const container = scrollContainerRef.current;
+    const isNewMessageAdded = messages.length > prevMessageCountRef.current;
+    const lastMessage = messages[messages.length - 1];
+    const isOwnLast = lastMessage?.senderId === user?.uid;
+
+    if (!isInitialScrollDoneRef.current) {
+      bottomRef.current?.scrollIntoView({ behavior: 'auto' });
+      isInitialScrollDoneRef.current = true;
+    } else if (isNewMessageAdded) {
+      const distanceFromBottom = container
+        ? container.scrollHeight - container.scrollTop - container.clientHeight
+        : 0;
+      if (isOwnLast || distanceFromBottom < 180) {
+        bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+      }
+    }
+
+    prevMessageCountRef.current = messages.length;
+  }, [messages, loading, user?.uid]);
+
+  const partnerName = partner?.displayName || partner?.username || 'PING user';
+  const presenceText =
+    presence.state === 'online'
+      ? 'Online'
+      : presence.state === 'offline'
+        ? formatLastSeen(presence.lastChanged)
+        : 'Status unknown';
+  const partnerSubtitle =
+    presence.state === 'online'
+      ? 'Online'
+      : partner?.username
+        ? `@${partner.username} · ${presenceText}`
+        : presenceText;
+
+  const handleSend = async (text: string) => {
+    if (!partnerUid) return;
+    await send(partnerUid, text);
+  };
+
+  const handleRetry = (messageId: string) => {
+    if (!partnerUid) return;
+    void retry(messageId, partnerUid);
+  };
+
+  return (
+    <div className="h-dvh w-full flex overflow-hidden bg-[#fafafd]">
+      <div className="hidden md:block md:w-[350px] lg:w-[400px] xl:w-[430px] md:shrink-0 md:border-r md:border-[#ecebf3] h-full min-h-0">
+        <ChatsSidebar activeConversationId={conversationId} />
+      </div>
+
+      <section className="flex-1 min-w-0 h-full min-h-0 flex flex-col ping-backdrop-chats ping-enter-fast">
+        {/* Conversation Header */}
+        <header className="shrink-0 bg-white/95 backdrop-blur-md border-b border-[#ecebf3] px-3 sm:px-5 pt-[max(12px,env(safe-area-inset-top))] pb-3 flex items-center gap-2.5 sm:gap-3">
+          <button
+            type="button"
+            onClick={() => navigate('/chats')}
+            aria-label="Back to chats"
+            className="w-10 h-10 min-w-[40px] min-h-[40px] rounded-full flex items-center justify-center text-[#111116] hover:bg-[#f2effa] cursor-pointer shrink-0 ping-press"
+          >
+            <ArrowLeft className="w-5 h-5" />
+          </button>
+
+          {convLoading ? (
+            <div className="flex items-center gap-3 flex-1 animate-pulse">
+              <div className="w-10 h-10 rounded-full bg-[#efedf6]" />
+              <div className="space-y-1.5">
+                <div className="h-3.5 w-28 rounded-full bg-[#efedf6]" />
+                <div className="h-2.5 w-20 rounded-full bg-[#f4f2fa]" />
+              </div>
+            </div>
+          ) : (
+            <div className="flex items-center gap-3 min-w-0 flex-1">
+              <UserAvatar
+                name={partnerName}
+                seed={partner?.usernameLower || partnerUid}
+                photoURL={partner?.photoURL}
+                usePhoto={partner?.usePhoto ?? true}
+                size="sm"
+                showPresence
+                status={presence.state}
+              />
+              <div className="min-w-0 flex-1">
+                <h1 className="truncate text-[16px] font-bold tracking-[-0.015em] text-[#0b0b0f] leading-tight">
+                  {partnerName}
+                </h1>
+                <p
+                  className={`truncate text-[12.5px] leading-tight mt-0.5 ${
+                    presence.state === 'online' ? 'text-[#15803d] font-medium' : 'text-[#63636e]'
+                  }`}
+                >
+                  {partnerSubtitle}
+                </p>
+              </div>
+            </div>
+          )}
+        </header>
+
+        {/* Messages Feed */}
+        <div
+          ref={scrollContainerRef}
+          className="flex-1 min-h-0 overflow-y-auto ping-scroll px-3.5 sm:px-6 py-4 sm:py-5"
+        >
+          <div className="max-w-3xl mx-auto">
+            {convError && <ErrorMessage message={convError} className="mb-4" />}
+            {error && <ErrorMessage message={error} className="mb-4" />}
+
+            {!convError && hasMore && (
+              <div className="flex justify-center mb-5">
+                <button
+                  type="button"
+                  onClick={() => void loadMore()}
+                  disabled={loadingMore}
+                  className="h-9 px-4 rounded-full bg-white border border-[#e6e4ef] text-[13px] font-medium text-[#4328c8] hover:bg-[#f4f1fc] transition-colors inline-flex items-center gap-2 cursor-pointer disabled:opacity-60"
+                >
+                  {loadingMore && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  <span>{loadingMore ? 'Loading...' : 'Load earlier messages'}</span>
+                </button>
+              </div>
+            )}
+
+            {(loading || convLoading) && !convError && (
+              <div className="py-12 flex items-center justify-center gap-2 text-sm text-[#63636e]">
+                <Loader2 className="w-4 h-4 animate-spin text-[#4328c8]" />
+                <span>Loading messages...</span>
+              </div>
+            )}
+
+            {!loading && !convLoading && !convError && messages.length === 0 && (
+              <div className="py-16 text-center">
+                <p className="text-[16px] font-semibold text-[#111116]">
+                  Say hello to {partnerName}
+                </p>
+                <p className="mt-1 text-[13.5px] text-[#63636e]">
+                  Your messages are private and update in real time.
+                </p>
+              </div>
+            )}
+
+            {!convError && messages.length > 0 && (
+              <div className="space-y-3">
+                {messages.map((message) => (
+                  <MessageBubble
+                    key={message.id}
+                    message={message}
+                    isOwn={message.senderId === user?.uid}
+                    onRetry={handleRetry}
+                  />
+                ))}
+              </div>
+            )}
+
+            <div ref={bottomRef} />
+          </div>
+        </div>
+
+        {/* Message Input Bar */}
+        {!convError && (
+          <MessageComposer
+            onSend={handleSend}
+            disabled={convLoading || !partnerUid}
+          />
+        )}
+      </section>
+    </div>
+  );
+}

@@ -1,0 +1,217 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Public PING user profile keyed by Firebase UID. Contains no private email or PII.",
+      "type": "object",
+      "properties": {
+        "username": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 20,
+          "pattern": "^[a-zA-Z0-9_]+$",
+          "description": "Display username chosen by the user."
+        },
+        "usernameLower": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 20,
+          "pattern": "^[a-z0-9_]+$",
+          "description": "Lowercase normalized username used for unique reservation and search."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Public display name derived from Google profile or username."
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Optional public Google profile photo URL."
+        },
+        "usePhoto": {
+          "type": "boolean",
+          "description": "Whether the user prefers displaying their profile photo over their initial avatar."
+        },
+        "isActive": {
+          "type": "boolean",
+          "description": "Whether the account is active and discoverable."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was last updated."
+        }
+      },
+      "required": [
+        "username",
+        "usernameLower",
+        "displayName",
+        "photoURL",
+        "usePhoto",
+        "isActive",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UsernameLock": {
+      "title": "UsernameLock",
+      "description": "Atomic unique username reservation document keyed by lowercase username.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase UID owning this username."
+        },
+        "username": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 20,
+          "pattern": "^[a-zA-Z0-9_]+$",
+          "description": "Original casing username."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the username was claimed."
+        }
+      },
+      "required": ["uid", "username", "createdAt"]
+    },
+    "Conversation": {
+      "title": "Conversation",
+      "description": "One-to-one private conversation keyed deterministically by sorted UIDs joined with an underscore.",
+      "type": "object",
+      "properties": {
+        "participants": {
+          "type": "array",
+          "description": "Sorted tuple of exactly two participant Firebase UIDs."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the conversation was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest update."
+        },
+        "lastMessage": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Preview of the most recent message."
+        },
+        "lastMessageAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the most recent message or creation."
+        },
+        "lastMessageSenderId": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Firebase UID of the last message sender, or empty string if no messages yet."
+        },
+        "unreadFor": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Firebase UID of the participant who has unread messages, or empty string."
+        }
+      },
+      "required": [
+        "participants",
+        "createdAt",
+        "updatedAt",
+        "lastMessage",
+        "lastMessageAt",
+        "lastMessageSenderId",
+        "unreadFor"
+      ]
+    },
+    "Message": {
+      "title": "Message",
+      "description": "Individual text message inside a one-to-one private conversation.",
+      "type": "object",
+      "properties": {
+        "senderId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase UID of the message sender."
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000,
+          "description": "Message body text."
+        },
+        "type": {
+          "type": "string",
+          "enum": ["text"],
+          "description": "Message type."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["sent"],
+          "description": "Server-persisted message status."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the message was created."
+        }
+      },
+      "required": ["senderId", "text", "type", "status", "createdAt"]
+    },
+    "Presence": {
+      "title": "Presence",
+      "description": "User online/offline presence state keyed by Firebase UID.",
+      "type": "object",
+      "properties": {
+        "state": {
+          "type": "string",
+          "enum": ["online", "offline"],
+          "description": "Current connection state."
+        },
+        "lastChanged": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when presence last changed."
+        }
+      },
+      "required": ["state", "lastChanged"]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Public discoverable profiles keyed by Firebase UID. Strictly excludes email/PII."
+    },
+    "/usernames/{usernameLower}": {
+      "schema": { "$ref": "#/entities/UsernameLock" },
+      "description": "Unique lowercase username reservation locks enforcing atomic ownership."
+    },
+    "/conversations/{conversationId}": {
+      "schema": { "$ref": "#/entities/Conversation" },
+      "description": "One-to-one private conversations keyed deterministically by sorted UIDs."
+    },
+    "/conversations/{conversationId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/Message" },
+      "description": "Ordered private message log belonging to a single conversation."
+    },
+    "/presence/{uid}": {
+      "schema": { "$ref": "#/entities/Presence" },
+      "description": "Best-effort online/offline presence heartbeat documents stored in Cloud Firestore."
+    }
+  }
+}

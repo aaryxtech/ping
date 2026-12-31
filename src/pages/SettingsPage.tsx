@@ -1,0 +1,146 @@
+import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { ArrowLeft, LogOut, ShieldCheck } from 'lucide-react';
+import { UserAvatar } from '../components/UserAvatar';
+import { OnlineIndicator } from '../components/OnlineIndicator';
+import { ErrorMessage } from '../components/ErrorMessage';
+import { useAuth } from '../hooks/useAuth';
+import { formatMemberSince } from '../utils/dateFormatter';
+import { getReadableErrorMessage } from '../services/firebase';
+
+export function SettingsPage() {
+  const { user, profile, isOnlineSelf, logout, togglePhotoPreference } = useAuth();
+  const navigate = useNavigate();
+
+  const [loggingOut, setLoggingOut] = useState(false);
+  const [updatingPhoto, setUpdatingPhoto] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const handleLogout = async () => {
+    setError(null);
+    setLoggingOut(true);
+    try {
+      await logout();
+      navigate('/', { replace: true });
+    } catch {
+      setError('Unable to sign out right now. Please try again.');
+      setLoggingOut(false);
+    }
+  };
+
+  const handleTogglePhoto = async () => {
+    if (!profile?.photoURL || updatingPhoto) return;
+    setError(null);
+    setUpdatingPhoto(true);
+    try {
+      await togglePhotoPreference();
+    } catch (err) {
+      setError(getReadableErrorMessage(err, 'Could not update avatar setting.'));
+    } finally {
+      setUpdatingPhoto(false);
+    }
+  };
+
+  return (
+    <main className="min-h-dvh ping-backdrop ping-backdrop-chats flex flex-col safe-top safe-bottom">
+      <header className="sticky top-0 z-20 shrink-0 bg-white/85 backdrop-blur-md border-b border-[#efedf6]/80">
+        <div className="w-full max-w-xl mx-auto px-4 sm:px-6 pt-3 pb-3 flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => navigate('/chats')}
+            aria-label="Back to chats"
+            className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-full bg-white border border-[#ecebf3] flex items-center justify-center text-[#111116] hover:bg-[#f2effa] cursor-pointer shrink-0 ping-press"
+          >
+            <ArrowLeft className="w-5 h-5" />
+          </button>
+          <h1 className="text-[19px] sm:text-[20px] font-bold tracking-[-0.02em] text-[#0b0b0f]">
+            Settings
+          </h1>
+        </div>
+      </header>
+
+      <div className="w-full max-w-xl mx-auto px-4 sm:px-6 pt-5 pb-12 space-y-5 ping-enter">
+        {error && <ErrorMessage message={error} />}
+
+        {/* Profile summary card */}
+        <section className="rounded-[24px] bg-white border border-[#efedf6] ping-card-shadow p-6 flex flex-col items-center text-center">
+          <UserAvatar
+            name={profile?.displayName || profile?.username || 'PING'}
+            seed={profile?.usernameLower || user?.uid || 'ping'}
+            photoURL={profile?.photoURL}
+            usePhoto={profile?.usePhoto ?? true}
+            size="xl"
+            showPresence
+            online={isOnlineSelf}
+          />
+          <h2 className="mt-4 text-[22px] font-bold tracking-[-0.02em] text-[#0b0b0f]">
+            {profile?.displayName || profile?.username}
+          </h2>
+          <p className="mt-0.5 text-[15px] font-medium text-[#4328c8]">
+            @{profile?.username}
+          </p>
+          <OnlineIndicator online={isOnlineSelf} className="mt-2.5" />
+
+          {profile?.photoURL && (
+            <button
+              type="button"
+              onClick={handleTogglePhoto}
+              disabled={updatingPhoto}
+              className="mt-4 h-9 px-4 rounded-full bg-[#f2effa] hover:bg-[#e7e1f7] text-[#352299] text-[13px] font-semibold transition-colors cursor-pointer disabled:opacity-60"
+            >
+              {profile.usePhoto ? 'Switch to initial avatar' : 'Show Google photo'}
+            </button>
+          )}
+        </section>
+
+        {/* Account details */}
+        <section className="rounded-[22px] bg-white border border-[#efedf6] ping-card-shadow divide-y divide-[#f2f1f7]">
+          <div className="px-5 py-4 flex items-center justify-between gap-4">
+            <span className="text-[14px] text-[#63636e]">Username</span>
+            <span className="text-[14.5px] font-semibold text-[#111116]">
+              @{profile?.username}
+            </span>
+          </div>
+          <div className="px-5 py-4 flex items-center justify-between gap-4">
+            <div className="min-w-0">
+              <p className="text-[14px] text-[#63636e]">Google account</p>
+              <p className="text-[12px] text-[#868692]">Private · Visible only to you</p>
+            </div>
+            <span className="truncate text-[14px] font-medium text-[#111116] max-w-[55%]">
+              {user?.email || 'Connected'}
+            </span>
+          </div>
+          <div className="px-5 py-4 flex items-center justify-between gap-4">
+            <span className="text-[14px] text-[#63636e]">Member since</span>
+            <span className="text-[14px] font-medium text-[#111116] tabular-nums">
+              {formatMemberSince(profile?.createdAt)}
+            </span>
+          </div>
+        </section>
+
+        {/* Privacy note */}
+        <section className="rounded-[22px] bg-white border border-[#efedf6] ping-card-shadow p-5 flex items-start gap-3">
+          <ShieldCheck className="w-5 h-5 text-[#4328c8] shrink-0 mt-0.5" />
+          <div>
+            <h3 className="text-[14.5px] font-bold text-[#0b0b0f]">Your privacy on PING</h3>
+            <p className="mt-1 text-[13.5px] leading-relaxed text-[#63636e]">
+              Other users can only discover you by your unique username and view your public name
+              and avatar. Your email address is never shared or searchable.
+            </p>
+          </div>
+        </section>
+
+        {/* Sign out */}
+        <button
+          type="button"
+          onClick={() => void handleLogout()}
+          disabled={loggingOut}
+          className="w-full h-[54px] rounded-full bg-[#0b0b0e] text-white text-[15.5px] font-semibold inline-flex items-center justify-center gap-2 hover:bg-[#1e1e27] active:scale-[0.985] transition-all disabled:opacity-65 cursor-pointer"
+        >
+          <LogOut className="w-4 h-4" />
+          <span>{loggingOut ? 'Signing out...' : 'Sign out'}</span>
+        </button>
+      </div>
+    </main>
+  );
+}
