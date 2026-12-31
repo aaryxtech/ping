@@ -157,7 +157,10 @@ export function ChatPage() {
         <ChatsSidebar activeConversationId={conversationId} />
       </div>
 
-      <section className="flex-1 min-w-0 h-full min-h-0 flex flex-col ping-backdrop-chats ping-enter-fast">
+      <section
+        key={conversationId}
+        className="flex-1 min-w-0 h-full min-h-0 flex flex-col ping-backdrop-chats ping-page-in"
+      >
         {/* Conversation Header */}
         <header className="shrink-0 bg-white/95 backdrop-blur-md border-b border-[#ecebf3] px-3 sm:px-5 pt-[max(12px,env(safe-area-inset-top))] pb-3 flex items-center gap-2.5 sm:gap-3">
           <button

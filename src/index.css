@@ -233,10 +233,31 @@
   animation-delay: 320ms;
 }
 
+@keyframes pingPageIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.ping-route-fade {
+  animation: pingFadeIn 220ms var(--ping-ease) backwards;
+}
+
+.ping-page-in {
+  animation: pingPageIn 260ms var(--ping-ease) backwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .ping-enter,
   .ping-enter-fast,
   .ping-msg-in,
+  .ping-route-fade,
+  .ping-page-in,
   .ping-splash-logo,
   .ping-splash-tagline,
   .ping-splash-ripple,

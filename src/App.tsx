@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { SplashScreen } from './components/SplashScreen';
@@ -12,21 +12,14 @@ import { SearchPage } from './pages/SearchPage';
 import { ChatPage } from './pages/ChatPage';
 import { SettingsPage } from './pages/SettingsPage';
 
-function AppShell() {
-  const { authReady, profileLoading } = useAuth();
-  const [splashDone, setSplashDone] = useState(false);
-
-  const handleSplashFinish = useCallback(() => {
-    setSplashDone(true);
-  }, []);
-
-  if (!splashDone) {
-    return <SplashScreen ready={authReady && !profileLoading} onFinish={handleSplashFinish} />;
-  }
+function AnimatedRoutes() {
+  const location = useLocation();
+  // Group /chat/:id routes under a single key so the sidebar stays steady on tablet/desktop
+  const routeKey = location.pathname.startsWith('/chat/') ? '/chat' : location.pathname;
 
   return (
-    <BrowserRouter>
-      <Routes>
+    <div key={routeKey} className="ping-route-fade min-h-dvh">
+      <Routes location={location}>
         <Route path="/" element={<LoginPage />} />
 
         <Route element={<ProtectedRoute requireProfile={false} />}>
@@ -42,6 +35,25 @@ function AppShell() {
 
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+    </div>
+  );
+}
+
+function AppShell() {
+  const { authReady, profileLoading } = useAuth();
+  const [splashDone, setSplashDone] = useState(false);
+
+  const handleSplashFinish = useCallback(() => {
+    setSplashDone(true);
+  }, []);
+
+  if (!splashDone) {
+    return <SplashScreen ready={authReady && !profileLoading} onFinish={handleSplashFinish} />;
+  }
+
+  return (
+    <BrowserRouter>
+      <AnimatedRoutes />
     </BrowserRouter>
   );
 }
