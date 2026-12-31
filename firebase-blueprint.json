@@ -209,6 +209,46 @@
         }
       },
       "required": ["state", "lastChanged"]
+    },
+    "FcmToken": {
+      "title": "FcmToken",
+      "description": "Owner-only Firebase Cloud Messaging Web Push registration token keyed by SHA-256 hash of the token.",
+      "type": "object",
+      "properties": {
+        "token": {
+          "type": "string",
+          "minLength": 20,
+          "maxLength": 4096,
+          "description": "FCM Web Push registration token for this browser/device."
+        },
+        "platform": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "Normalized client platform identifier."
+        },
+        "deviceLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Friendly browser/device label."
+        },
+        "enabled": {
+          "type": "boolean",
+          "description": "Whether push delivery is active for this device."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the device token was first registered."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the device token was last refreshed."
+        }
+      },
+      "required": ["token", "platform", "deviceLabel", "enabled", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -231,6 +271,10 @@
     "/presence/{uid}": {
       "schema": { "$ref": "#/entities/Presence" },
       "description": "Best-effort online/offline presence heartbeat documents stored in Cloud Firestore."
+    },
+    "/users/{uid}/fcmTokens/{tokenId}": {
+      "schema": { "$ref": "#/entities/FcmToken" },
+      "description": "Owner-only FCM Web Push device tokens used by the server API for push notifications."
     }
   }
 }

@@ -9,6 +9,7 @@ interface MinimalAppletConfig {
   authDomain?: string;
   projectId?: string;
   appId?: string;
+  messagingSenderId?: string;
   firestoreDatabaseId?: string;
 }
 
@@ -23,6 +24,8 @@ function loadMinimalFirebaseDefines(): Record<string, string> {
         authDomain: typeof parsed.authDomain === 'string' ? parsed.authDomain : undefined,
         projectId: typeof parsed.projectId === 'string' ? parsed.projectId : undefined,
         appId: typeof parsed.appId === 'string' ? parsed.appId : undefined,
+        messagingSenderId:
+          typeof parsed.messagingSenderId === 'string' ? parsed.messagingSenderId : undefined,
         firestoreDatabaseId:
           typeof parsed.firestoreDatabaseId === 'string' ? parsed.firestoreDatabaseId : undefined,
       };
@@ -58,6 +61,15 @@ function loadMinimalFirebaseDefines(): Record<string, string> {
     ),
     'import.meta.env.VITE_FIREBASE_APP_ID': JSON.stringify(
       pick('VITE_FIREBASE_APP_ID', fileCfg.appId),
+    ),
+    'import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID': JSON.stringify(
+      pick(
+        'VITE_FIREBASE_MESSAGING_SENDER_ID',
+        hasEnvOverrides ? undefined : fileCfg.messagingSenderId,
+      ),
+    ),
+    'import.meta.env.VITE_FIREBASE_VAPID_KEY': JSON.stringify(
+      pick('VITE_FIREBASE_VAPID_KEY'),
     ),
     'import.meta.env.VITE_FIREBASE_FIRESTORE_DATABASE_ID': JSON.stringify(
       pick(

@@ -19,6 +19,8 @@ interface FirebaseResolvedConfig {
   authDomain: string;
   projectId: string;
   appId: string;
+  messagingSenderId?: string;
+  vapidKey?: string;
   firestoreDatabaseId?: string;
 }
 
@@ -29,8 +31,28 @@ const resolvedConfig: FirebaseResolvedConfig = {
   authDomain: env.VITE_FIREBASE_AUTH_DOMAIN?.trim() || '',
   projectId: env.VITE_FIREBASE_PROJECT_ID?.trim() || '',
   appId: env.VITE_FIREBASE_APP_ID?.trim() || '',
+  messagingSenderId: env.VITE_FIREBASE_MESSAGING_SENDER_ID?.trim() || undefined,
+  vapidKey: env.VITE_FIREBASE_VAPID_KEY?.trim() || undefined,
   firestoreDatabaseId: env.VITE_FIREBASE_FIRESTORE_DATABASE_ID?.trim() || undefined,
 };
+
+export function getFirebaseMessagingConfig(): {
+  apiKey: string;
+  authDomain: string;
+  projectId: string;
+  appId: string;
+  messagingSenderId: string;
+  vapidKey: string;
+} {
+  return {
+    apiKey: resolvedConfig.apiKey,
+    authDomain: resolvedConfig.authDomain,
+    projectId: resolvedConfig.projectId,
+    appId: resolvedConfig.appId,
+    messagingSenderId: resolvedConfig.messagingSenderId || '',
+    vapidKey: resolvedConfig.vapidKey || '',
+  };
+}
 
 const requiredEntries: Array<[string, string]> = [
   ['VITE_FIREBASE_API_KEY', resolvedConfig.apiKey],
@@ -57,6 +79,9 @@ if (isFirebaseConfigured) {
     authDomain: resolvedConfig.authDomain,
     projectId: resolvedConfig.projectId,
     appId: resolvedConfig.appId,
+    ...(resolvedConfig.messagingSenderId
+      ? { messagingSenderId: resolvedConfig.messagingSenderId }
+      : {}),
   });
 
   // Lock in durable persistence before any listener or sign-in call so Chrome never drops sessions
