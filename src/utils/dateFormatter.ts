@@ -61,3 +61,31 @@ export function formatMemberSince(value: Timestamp | null | undefined): string {
   if (!date) return '—';
   return date.toLocaleDateString([], { month: 'long', day: 'numeric', year: 'numeric' });
 }
+
+export function getMessageDateKey(value: Timestamp | number | Date | null | undefined): string {
+  const date = toDate(value);
+  if (!date) return '';
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(
+    date.getDate(),
+  ).padStart(2, '0')}`;
+}
+
+export function formatMessageDateLabel(value: Timestamp | number | Date | null | undefined): string {
+  const date = toDate(value);
+  if (!date) return '';
+
+  const now = new Date();
+  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const targetStart = new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+  const diffDays = Math.round((todayStart - targetStart) / (24 * 60 * 60 * 1000));
+
+  if (diffDays === 0) return 'Today';
+  if (diffDays === 1) return 'Yesterday';
+  if (diffDays > 1 && diffDays < 7) {
+    return date.toLocaleDateString([], { weekday: 'long' });
+  }
+  if (date.getFullYear() === now.getFullYear()) {
+    return date.toLocaleDateString([], { month: 'short', day: 'numeric' });
+  }
+  return date.toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
+}

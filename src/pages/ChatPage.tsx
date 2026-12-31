@@ -12,7 +12,7 @@ import { usePresence } from '../hooks/usePresence';
 import { markConversationRead, subscribeToConversation } from '../services/chatService';
 import { getUserProfile } from '../services/userService';
 import { getPartnerUid } from '../utils/conversationId';
-import { formatLastSeen } from '../utils/dateFormatter';
+import { formatLastSeen, formatMessageDateLabel, getMessageDateKey } from '../utils/dateFormatter';
 import { getMessageReceiptStatus, timestampToMillis } from '../utils/readReceipts';
 import { getReadableErrorMessage } from '../services/firebase';
 import type { Conversation, UserProfile } from '../types/ping';
@@ -289,6 +289,8 @@ export function ChatPage() {
                 ? conversation?.lastReadAt?.[partnerUid] ?? null
                 : null;
 
+              let prevDateKey = '';
+
               return (
                 <div className="space-y-3">
                   {messages.map((message) => {
@@ -296,16 +298,30 @@ export function ChatPage() {
                     const receiptStatus = isOwn
                       ? getMessageReceiptStatus(message, conversation, partnerUid)
                       : undefined;
+                    const msgTime = message.createdAt ?? message.localCreatedAtMs;
+                    const dateKey = getMessageDateKey(msgTime);
+                    const showDateDivider = Boolean(dateKey && dateKey !== prevDateKey);
+                    if (dateKey) prevDateKey = dateKey;
+                    const dateLabel = showDateDivider ? formatMessageDateLabel(msgTime) : '';
+
                     return (
-                      <MessageBubble
-                        key={message.id}
-                        message={message}
-                        isOwn={isOwn}
-                        receiptStatus={receiptStatus}
-                        seenAt={isOwn ? partnerReadAt : null}
-                        isLatestOwn={isOwn && message.id === latestOwnId}
-                        onRetry={handleRetry}
-                      />
+                      <div key={message.id}>
+                        {showDateDivider && dateLabel && (
+                          <div className="flex justify-center my-4">
+                            <span className="px-3.5 py-1 rounded-full bg-[#efecf8]/95 backdrop-blur-sm border border-white/80 text-[11.5px] sm:text-[12px] font-semibold text-[#5a5870] shadow-[0_1px_6px_rgba(25,23,80,0.06)]">
+                              {dateLabel}
+                            </span>
+                          </div>
+                        )}
+                        <MessageBubble
+                          message={message}
+                          isOwn={isOwn}
+                          receiptStatus={receiptStatus}
+                          seenAt={isOwn ? partnerReadAt : null}
+                          isLatestOwn={isOwn && message.id === latestOwnId}
+                          onRetry={handleRetry}
+                        />
+                      </div>
                     );
                   })}
                 </div>
