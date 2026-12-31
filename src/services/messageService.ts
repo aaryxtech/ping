@@ -1,5 +1,6 @@
 import {
   collection,
+  deleteField,
   doc,
   getDocs,
   limit,
@@ -8,6 +9,7 @@ import {
   query,
   serverTimestamp,
   startAfter,
+  updateDoc,
   writeBatch,
   type DocumentData,
   type QueryDocumentSnapshot,
@@ -30,6 +32,15 @@ function mapReplyTo(raw: unknown): MessageReplyPreview | null {
   return { messageId, senderId, text };
 }
 
+function mapDeletedFor(raw: unknown): Record<string, boolean> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const result: Record<string, boolean> = {};
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (v === true) result[k] = true;
+  }
+  return result;
+}
+
 function mapMessage(id: string, data: DocumentData): ChatMessage {
   return {
     id,
@@ -39,6 +50,9 @@ function mapMessage(id: string, data: DocumentData): ChatMessage {
     status: 'sent',
     createdAt: data.createdAt ?? null,
     replyTo: mapReplyTo(data.replyTo),
+    deletedFor: mapDeletedFor(data.deletedFor),
+    deletedForEveryone: data.deletedForEveryone === true,
+    deletedAt: data.deletedAt ?? null,
   };
 }
 
@@ -154,5 +168,58 @@ export async function loadOlderMessages(
     };
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function deleteMessageForMe(
+  conversationId: string,
+  messageId: string,
+  currentUid: string,
+): Promise<void> {
+  if (!conversationId || !messageId || !currentUid) return;
+  const path = `conversations/${conversationId}/messages/${messageId}`;
+  try {
+    await updateDoc(doc(requireDb(), 'conversations', conversationId, 'messages', messageId), {
+      [`deletedFor.${currentUid}`]: true,
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteMessageForEveryone(
+  conversationId: string,
+  messageId: string,
+  updateConversationPreview = false,
+): Promise<void> {
+  if (!conversationId || !messageId) return;
+  const path = `conversations/${conversationId}/messages/${messageId}`;
+  const db = requireDb();
+  const msgRef = doc(db, 'conversations', conversationId, 'messages', messageId);
+
+  try {
+    if (updateConversationPreview) {
+      const batch = writeBatch(db);
+      batch.update(msgRef, {
+        deletedForEveryone: true,
+        deletedAt: serverTimestamp(),
+        text: '',
+        replyTo: deleteField(),
+      });
+      batch.update(doc(db, 'conversations', conversationId), {
+        lastMessage: 'This message was deleted',
+        updatedAt: serverTimestamp(),
+      });
+      await batch.commit();
+    } else {
+      await updateDoc(msgRef, {
+        deletedForEveryone: true,
+        deletedAt: serverTimestamp(),
+        text: '',
+        replyTo: deleteField(),
+      });
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
   }
 }

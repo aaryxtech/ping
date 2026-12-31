@@ -1,5 +1,5 @@
-import { memo, useRef, useState, type TouchEvent } from 'react';
-import { AlertCircle, Check, CheckCheck, Clock, Reply, RotateCcw } from 'lucide-react';
+import { memo, useEffect, useRef, useState, type MouseEvent, type TouchEvent } from 'react';
+import { AlertCircle, Ban, Check, CheckCheck, Clock, Reply, RotateCcw } from 'lucide-react';
 import type { Timestamp } from 'firebase/firestore';
 import { formatTimeShort } from '../utils/dateFormatter';
 import type { ChatMessage, ReceiptStatus } from '../types/ping';
@@ -13,6 +13,10 @@ interface MessageBubbleProps {
   seenAt?: Timestamp | null;
   isLatestOwn?: boolean;
   highlighted?: boolean;
+  selected?: boolean;
+  selectionActive?: boolean;
+  onLongPress?: (message: ChatMessage) => void;
+  onSelectToggle?: (message: ChatMessage) => void;
   onReply?: (message: ChatMessage) => void;
   onJumpToMessage?: (messageId: string) => void;
   onRetry?: (messageId: string) => void;
@@ -20,6 +24,7 @@ interface MessageBubbleProps {
 
 const SWIPE_TRIGGER_PX = 44;
 const SWIPE_MAX_PX = 60;
+const LONG_PRESS_MS = 460;
 
 export const MessageBubble = memo(function MessageBubble({
   message,
@@ -30,6 +35,10 @@ export const MessageBubble = memo(function MessageBubble({
   seenAt,
   isLatestOwn = false,
   highlighted = false,
+  selected = false,
+  selectionActive = false,
+  onLongPress,
+  onSelectToggle,
   onReply,
   onJumpToMessage,
   onRetry,
@@ -37,43 +46,83 @@ export const MessageBubble = memo(function MessageBubble({
   const timeText = formatTimeShort(message.createdAt ?? message.localCreatedAtMs);
   const resolvedStatus: ReceiptStatus = receiptStatus ?? message.status;
   const seenTimeText = isLatestOwn && resolvedStatus === 'seen' ? formatTimeShort(seenAt) : '';
+  const isDeletedForAll = message.deletedForEveryone === true;
 
   const [dragX, setDragX] = useState(0);
   const startXRef = useRef<number | null>(null);
   const startYRef = useRef<number | null>(null);
   const isSwipingRef = useRef(false);
+  const longPressTimerRef = useRef<number | null>(null);
+  const didLongPressRef = useRef(false);
 
-  const canReply = Boolean(onReply && message.status !== 'failed');
+  const canReply = Boolean(onReply && message.status !== 'failed' && !isDeletedForAll && !selectionActive);
+  const canSelect = Boolean((onLongPress || onSelectToggle) && message.status === 'sent');
+
+  const clearLongPress = () => {
+    if (longPressTimerRef.current !== null) {
+      window.clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    return () => clearLongPress();
+  }, []);
 
   const handleTouchStart = (e: TouchEvent<HTMLDivElement>) => {
-    if (!canReply || e.touches.length !== 1) return;
+    if (e.touches.length !== 1) return;
     startXRef.current = e.touches[0].clientX;
     startYRef.current = e.touches[0].clientY;
     isSwipingRef.current = false;
+    didLongPressRef.current = false;
+
+    if (canSelect && onLongPress && !selectionActive) {
+      clearLongPress();
+      longPressTimerRef.current = window.setTimeout(() => {
+        didLongPressRef.current = true;
+        if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+          navigator.vibrate(14);
+        }
+        onLongPress(message);
+      }, LONG_PRESS_MS);
+    }
   };
 
   const handleTouchMove = (e: TouchEvent<HTMLDivElement>) => {
-    if (!canReply || startXRef.current === null || startYRef.current === null) return;
+    if (startXRef.current === null || startYRef.current === null) return;
     const dx = e.touches[0].clientX - startXRef.current;
     const dy = Math.abs(e.touches[0].clientY - startYRef.current);
+
+    if (Math.abs(dx) > 10 || dy > 10) {
+      clearLongPress();
+    }
+
+    if (!canReply) return;
+
+    const validDirection = isOwn ? dx > 0 : dx < 0;
 
     if (!isSwipingRef.current) {
       if (dy > 14) {
         startXRef.current = null;
         return;
       }
-      if (dx > 8) {
+      if (validDirection && Math.abs(dx) > 8) {
         isSwipingRef.current = true;
       }
     }
 
     if (isSwipingRef.current) {
-      setDragX(Math.max(0, Math.min(SWIPE_MAX_PX, dx)));
+      if (isOwn) {
+        setDragX(Math.max(0, Math.min(SWIPE_MAX_PX, dx)));
+      } else {
+        setDragX(Math.min(0, Math.max(-SWIPE_MAX_PX, dx)));
+      }
     }
   };
 
   const handleTouchEnd = () => {
-    if (isSwipingRef.current && dragX >= SWIPE_TRIGGER_PX && onReply) {
+    clearLongPress();
+    if (isSwipingRef.current && Math.abs(dragX) >= SWIPE_TRIGGER_PX && onReply) {
       onReply(message);
     }
     startXRef.current = null;
@@ -82,34 +131,59 @@ export const MessageBubble = memo(function MessageBubble({
     setDragX(0);
   };
 
+  const handleContextMenu = (e: MouseEvent<HTMLDivElement>) => {
+    if (!canSelect || !onLongPress) return;
+    e.preventDefault();
+    onLongPress(message);
+  };
+
+  const handleRowClick = () => {
+    if (didLongPressRef.current) {
+      didLongPressRef.current = false;
+      return;
+    }
+    if (selectionActive && canSelect && onSelectToggle) {
+      onSelectToggle(message);
+    }
+  };
+
   const replyAuthorLabel = message.replyTo
     ? message.replyTo.senderId === currentUid
       ? 'You'
       : partnerName
     : '';
 
-  const swipeProgress = Math.min(1, dragX / SWIPE_TRIGGER_PX);
+  const dragAbs = Math.abs(dragX);
+  const swipeProgress = Math.min(1, dragAbs / SWIPE_TRIGGER_PX);
 
   return (
     <div
       id={`msg-${message.id}`}
-      className={`group relative flex flex-col ping-msg-in px-1 py-0.5 -mx-1 ${
-        isOwn ? 'items-end' : 'items-start'
-      } ${highlighted ? 'ping-msg-highlight' : ''}`}
+      onClick={handleRowClick}
+      onContextMenu={handleContextMenu}
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
       onTouchCancel={handleTouchEnd}
+      className={`group relative flex flex-col ping-msg-in px-2 py-1 -mx-2 rounded-[18px] transition-colors duration-150 ${
+        isOwn ? 'items-end' : 'items-start'
+      } ${selected ? 'bg-[#e7e1fa]/80' : selectionActive ? 'cursor-pointer hover:bg-[#f2effa]/60' : ''} ${
+        highlighted ? 'ping-msg-highlight' : ''
+      }`}
     >
-      {/* Subtle reply icon peeking in during swipe-to-reply on touch screens */}
-      {dragX > 4 && (
+      {/* Subtle reply icon peeking in during directional swipe-to-reply */}
+      {dragAbs > 4 && (
         <div
           aria-hidden="true"
           style={{
             opacity: swipeProgress,
-            transform: `translate3d(${Math.min(18, dragX * 0.3)}px, -50%, 0) scale(${0.75 + swipeProgress * 0.25})`,
+            transform: `translate3d(${
+              isOwn ? Math.min(18, dragAbs * 0.3) : -Math.min(18, dragAbs * 0.3)
+            }px, -50%, 0) scale(${0.75 + swipeProgress * 0.25})`,
           }}
-          className="pointer-events-none absolute left-0 top-1/2 w-8 h-8 rounded-full bg-[#efecfa] text-[#4328c8] flex items-center justify-center"
+          className={`pointer-events-none absolute top-1/2 w-8 h-8 rounded-full bg-[#efecfa] text-[#4328c8] flex items-center justify-center ${
+            isOwn ? 'left-1' : 'right-1'
+          }`}
         >
           <Reply className="w-4 h-4" />
         </div>
@@ -117,88 +191,90 @@ export const MessageBubble = memo(function MessageBubble({
 
       <div
         style={{
-          transform: dragX > 0 ? `translate3d(${dragX}px, 0, 0)` : undefined,
+          transform: dragX !== 0 ? `translate3d(${dragX}px, 0, 0)` : undefined,
           transition: dragX === 0 ? 'transform 180ms cubic-bezier(0.22, 1, 0.36, 1)' : 'none',
         }}
-        className={`max-w-[88%] sm:max-w-[76%] lg:max-w-[70%] flex items-center gap-1.5 ${
-          isOwn ? 'flex-row' : 'flex-row-reverse'
-        }`}
+        className="max-w-[85%] sm:max-w-[72%] lg:max-w-[66%] flex items-center"
       >
-        {canReply && (
-          <button
-            type="button"
-            onClick={() => onReply?.(message)}
-            aria-label="Reply to message"
-            title="Reply"
-            className="w-8 h-8 min-w-[32px] min-h-[32px] rounded-full bg-white/90 border border-[#ecebf3] text-[#63636e] hover:text-[#4328c8] hover:bg-[#f2effa] flex items-center justify-center shrink-0 cursor-pointer transition-[opacity,background-color,color,transform] duration-150 opacity-55 md:opacity-0 md:group-hover:opacity-100 focus-visible:opacity-100 ping-press"
-          >
-            <Reply className="w-3.5 h-3.5" />
-          </button>
-        )}
 
         <div
-          className={`min-w-0 px-3.5 sm:px-4 py-2.5 text-[14.5px] sm:text-[15px] leading-[1.45] break-words whitespace-pre-wrap ${
-            isOwn
-              ? 'bg-[#0b0b0e] text-white rounded-[20px] rounded-br-[6px]'
-              : 'bg-white text-[#111116] border border-[#ecebf3] rounded-[20px] rounded-bl-[6px] ping-card-shadow'
-          }`}
+          className={`min-w-0 px-3.5 sm:px-4 py-2.5 text-[14.5px] sm:text-[15px] leading-[1.45] break-words whitespace-pre-wrap select-none sm:select-text ${
+            isDeletedForAll
+              ? 'bg-[#f4f3f8] text-[#7c7c88] border border-[#e7e5f0] italic rounded-[20px]'
+              : isOwn
+                ? 'bg-[#0b0b0e] text-white rounded-[20px] rounded-br-[6px]'
+                : 'bg-white text-[#111116] border border-[#ecebf3] rounded-[20px] rounded-bl-[6px] ping-card-shadow'
+          } ${selected ? 'ring-2 ring-[#4328c8]/50' : ''}`}
         >
-          {message.replyTo && (
-            <button
-              type="button"
-              onClick={() => onJumpToMessage?.(message.replyTo!.messageId)}
-              className={`w-full mb-2 px-2.5 py-1.5 rounded-[12px] border-l-[3px] text-left cursor-pointer transition-colors ${
-                isOwn
-                  ? 'bg-white/12 hover:bg-white/18 border-[#c8baf0]'
-                  : 'bg-[#f4f1fc] hover:bg-[#ebe6f9] border-[#4328c8]'
-              }`}
-            >
-              <span
-                className={`block text-[11.5px] font-semibold leading-tight truncate ${
-                  isOwn ? 'text-[#dcd4fb]' : 'text-[#4328c8]'
-                }`}
-              >
-                {replyAuthorLabel}
-              </span>
-              <span
-                className={`block mt-0.5 text-[12.5px] leading-snug line-clamp-2 ${
-                  isOwn ? 'text-white/75' : 'text-[#5e5e6a]'
-                }`}
-              >
-                {message.replyTo.text}
-              </span>
-            </button>
-          )}
+          {isDeletedForAll ? (
+            <span className="inline-flex items-center gap-1.5 text-[13.5px] sm:text-[14px]">
+              <Ban className="w-3.5 h-3.5 shrink-0" />
+              <span>This message was deleted</span>
+            </span>
+          ) : (
+            <>
+              {message.replyTo && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    if (selectionActive) return;
+                    e.stopPropagation();
+                    onJumpToMessage?.(message.replyTo!.messageId);
+                  }}
+                  className={`w-full mb-2 px-2.5 py-1.5 rounded-[12px] border-l-[3px] text-left cursor-pointer transition-colors ${
+                    isOwn
+                      ? 'bg-white/12 hover:bg-white/18 border-[#c8baf0]'
+                      : 'bg-[#f4f1fc] hover:bg-[#ebe6f9] border-[#4328c8]'
+                  }`}
+                >
+                  <span
+                    className={`block text-[11.5px] font-semibold leading-tight truncate ${
+                      isOwn ? 'text-[#dcd4fb]' : 'text-[#4328c8]'
+                    }`}
+                  >
+                    {replyAuthorLabel}
+                  </span>
+                  <span
+                    className={`block mt-0.5 text-[12.5px] leading-snug line-clamp-2 ${
+                      isOwn ? 'text-white/75' : 'text-[#5e5e6a]'
+                    }`}
+                  >
+                    {message.replyTo.text}
+                  </span>
+                </button>
+              )}
 
-          {message.text}
+              {message.text}
+            </>
+          )}
         </div>
       </div>
 
       <div className="mt-1 px-1 flex items-center gap-1.5 text-[11.5px] text-[#767682] tabular-nums">
         {timeText && <span>{timeText}</span>}
 
-        {isOwn && resolvedStatus === 'sending' && (
+        {isOwn && !isDeletedForAll && resolvedStatus === 'sending' && (
           <span className="inline-flex items-center gap-1 text-[#767682]">
             <Clock className="w-3 h-3" />
             <span>Sending</span>
           </span>
         )}
 
-        {isOwn && resolvedStatus === 'sent' && (
+        {isOwn && !isDeletedForAll && resolvedStatus === 'sent' && (
           <span className="inline-flex items-center gap-0.5 text-[#8a8a96]" aria-label="Sent">
             <Check className="w-3.5 h-3.5" strokeWidth={2} />
             <span>Sent</span>
           </span>
         )}
 
-        {isOwn && resolvedStatus === 'delivered' && (
+        {isOwn && !isDeletedForAll && resolvedStatus === 'delivered' && (
           <span className="inline-flex items-center gap-0.5 text-[#767682]" aria-label="Delivered">
             <CheckCheck className="w-3.5 h-3.5" strokeWidth={2} />
             <span>Delivered</span>
           </span>
         )}
 
-        {isOwn && resolvedStatus === 'seen' && (
+        {isOwn && !isDeletedForAll && resolvedStatus === 'seen' && (
           <span
             className="inline-flex items-center gap-0.5 text-[#4328c8] font-medium"
             aria-label={seenTimeText ? `Seen at ${seenTimeText}` : 'Seen'}
@@ -215,7 +291,10 @@ export const MessageBubble = memo(function MessageBubble({
             {onRetry && (
               <button
                 type="button"
-                onClick={() => onRetry(message.id)}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onRetry(message.id);
+                }}
                 className="inline-flex items-center gap-1 font-semibold underline underline-offset-2 hover:text-[#991b1b] cursor-pointer ping-press"
               >
                 <RotateCcw className="w-3 h-3" />

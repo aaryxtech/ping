@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Loader2 } from 'lucide-react';
+import { ArrowLeft, Loader2, Reply, Trash2, X } from 'lucide-react';
 import { ChatsSidebar } from './ChatsPage';
 import { UserAvatar } from '../components/UserAvatar';
 import { MessageBubble } from '../components/MessageBubble';
@@ -29,6 +29,10 @@ export function ChatPage() {
   const [convLoading, setConvLoading] = useState(true);
   const [convError, setConvError] = useState<string | null>(null);
   const [replyTo, setReplyTo] = useState<MessageReplyPreview | null>(null);
+  const [selectedMessage, setSelectedMessage] = useState<ChatMessage | null>(null);
+  const [deleteModalOpen, setDeleteModalOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
   const highlightTimerRef = useRef<number | null>(null);
 
@@ -37,10 +41,18 @@ export function ChatPage() {
   const presence = usePresence(partnerUid || undefined, { live: true });
   const isPartnerTyping = usePartnerTyping(conversation, partnerUid);
   const { notifyTyping, stopTyping } = useTypingPublisher(conversationId, user?.uid);
-  const { messages, loading, loadingMore, hasMore, error, loadMore, send, retry } = useMessages(
-    conversationId,
-    user?.uid,
-  );
+  const {
+    messages,
+    loading,
+    loadingMore,
+    hasMore,
+    error,
+    loadMore,
+    send,
+    retry,
+    deleteForMe,
+    deleteForEveryone,
+  } = useMessages(conversationId, user?.uid);
 
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
@@ -65,6 +77,9 @@ export function ChatPage() {
     setPartner(null);
     setConvError(null);
     setReplyTo(null);
+    setSelectedMessage(null);
+    setDeleteModalOpen(false);
+    setDeleteError(null);
     setHighlightedId(null);
     isInitialScrollDoneRef.current = false;
     prevMessageCountRef.current = 0;
@@ -214,6 +229,67 @@ export function ChatPage() {
     }, 1150);
   };
 
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (deleteModalOpen) {
+        setDeleteModalOpen(false);
+      } else if (selectedMessage) {
+        setSelectedMessage(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [deleteModalOpen, selectedMessage]);
+
+  const handleLongPressMessage = (message: ChatMessage) => {
+    setDeleteError(null);
+    setSelectedMessage(message);
+  };
+
+  const handleSelectToggle = (message: ChatMessage) => {
+    setDeleteError(null);
+    setSelectedMessage((prev) => (prev?.id === message.id ? null : message));
+  };
+
+  const handleDeleteForMe = async () => {
+    if (!selectedMessage || deleting) return;
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      await deleteForMe(selectedMessage.id);
+      if (replyTo?.messageId === selectedMessage.id) {
+        setReplyTo(null);
+      }
+      setDeleteModalOpen(false);
+      setSelectedMessage(null);
+    } catch (err) {
+      setDeleteError(getReadableErrorMessage(err, 'Could not delete this message.'));
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  const handleDeleteForEveryone = async () => {
+    if (!selectedMessage || deleting) return;
+    setDeleting(true);
+    setDeleteError(null);
+    const latestMsg = messages[messages.length - 1];
+    const isLatest = Boolean(latestMsg && latestMsg.id === selectedMessage.id);
+    try {
+      await deleteForEveryone(selectedMessage.id, isLatest);
+      if (replyTo?.messageId === selectedMessage.id) {
+        setReplyTo(null);
+      }
+      setDeleteModalOpen(false);
+      setSelectedMessage(null);
+    } catch (err) {
+      setDeleteError(getReadableErrorMessage(err, 'Could not delete message for everyone.'));
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   const handleSend = async (text: string) => {
     if (!partnerUid) return;
     stopTyping(false);
@@ -237,55 +313,105 @@ export function ChatPage() {
         key={conversationId}
         className="flex-1 min-w-0 h-full min-h-0 flex flex-col ping-backdrop-chats ping-page-in"
       >
-        {/* Conversation Header */}
-        <header className="shrink-0 bg-white/95 backdrop-blur-md border-b border-[#ecebf3] px-3 sm:px-5 pt-[max(12px,env(safe-area-inset-top))] pb-3 flex items-center gap-2.5 sm:gap-3">
-          <button
-            type="button"
-            onClick={() => navigate('/chats')}
-            aria-label="Back to chats"
-            className="w-10 h-10 min-w-[40px] min-h-[40px] rounded-full flex items-center justify-center text-[#111116] hover:bg-[#f2effa] cursor-pointer shrink-0 ping-press"
-          >
-            <ArrowLeft className="w-5 h-5" />
-          </button>
+        {/* Conversation Header (transforms into selection action bar on message long-press) */}
+        {selectedMessage ? (
+          <header className="shrink-0 bg-[#f4f1fc]/95 backdrop-blur-md border-b border-[#dfd7f7] px-3 sm:px-5 pt-[max(12px,env(safe-area-inset-top))] pb-3 flex items-center justify-between gap-3 ping-enter-fast">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedMessage(null);
+                  setDeleteModalOpen(false);
+                }}
+                aria-label="Cancel selection"
+                className="w-10 h-10 min-w-[40px] min-h-[40px] rounded-full flex items-center justify-center text-[#191750] hover:bg-[#e5defb] cursor-pointer shrink-0 ping-press"
+              >
+                <X className="w-5 h-5" />
+              </button>
+              <span className="text-[16px] font-bold tracking-[-0.015em] text-[#191750] truncate">
+                1 selected
+              </span>
+            </div>
 
-          {convLoading ? (
-            <div className="flex items-center gap-3 flex-1 animate-pulse">
-              <div className="w-10 h-10 rounded-full bg-[#efedf6]" />
-              <div className="space-y-1.5">
-                <div className="h-3.5 w-28 rounded-full bg-[#efedf6]" />
-                <div className="h-2.5 w-20 rounded-full bg-[#f4f2fa]" />
-              </div>
-            </div>
-          ) : (
-            <div className="flex items-center gap-3 min-w-0 flex-1">
-              <UserAvatar
-                name={partnerName}
-                seed={partner?.usernameLower || partnerUid}
-                photoURL={partner?.photoURL}
-                usePhoto={partner?.usePhoto ?? true}
-                size="sm"
-                showPresence
-                status={presence.state}
-              />
-              <div className="min-w-0 flex-1">
-                <h1 className="truncate text-[16px] font-bold tracking-[-0.015em] text-[#0b0b0f] leading-tight">
-                  {partnerName}
-                </h1>
-                <p
-                  className={`truncate text-[12.5px] leading-tight mt-0.5 ${
-                    isPartnerTyping
-                      ? 'text-[#4328c8] font-medium'
-                      : presence.state === 'online'
-                        ? 'text-[#15803d] font-medium'
-                        : 'text-[#63636e]'
-                  }`}
+            <div className="flex items-center gap-1.5 shrink-0">
+              {!selectedMessage.deletedForEveryone && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    handleSelectReply(selectedMessage);
+                    setSelectedMessage(null);
+                  }}
+                  aria-label="Reply to selected message"
+                  title="Reply"
+                  className="w-10 h-10 min-w-[40px] min-h-[40px] rounded-full flex items-center justify-center text-[#191750] hover:bg-[#e5defb] cursor-pointer ping-press"
                 >
-                  {partnerSubtitle}
-                </p>
-              </div>
+                  <Reply className="w-5 h-5" />
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setDeleteError(null);
+                  setDeleteModalOpen(true);
+                }}
+                aria-label="Delete selected message"
+                title="Delete"
+                className="w-10 h-10 min-w-[40px] min-h-[40px] rounded-full flex items-center justify-center text-[#c62828] hover:bg-[#fdecec] cursor-pointer ping-press"
+              >
+                <Trash2 className="w-5 h-5" />
+              </button>
             </div>
-          )}
-        </header>
+          </header>
+        ) : (
+          <header className="shrink-0 bg-white/95 backdrop-blur-md border-b border-[#ecebf3] px-3 sm:px-5 pt-[max(12px,env(safe-area-inset-top))] pb-3 flex items-center gap-2.5 sm:gap-3">
+            <button
+              type="button"
+              onClick={() => navigate('/chats')}
+              aria-label="Back to chats"
+              className="w-10 h-10 min-w-[40px] min-h-[40px] rounded-full flex items-center justify-center text-[#111116] hover:bg-[#f2effa] cursor-pointer shrink-0 ping-press"
+            >
+              <ArrowLeft className="w-5 h-5" />
+            </button>
+
+            {convLoading ? (
+              <div className="flex items-center gap-3 flex-1 animate-pulse">
+                <div className="w-10 h-10 rounded-full bg-[#efedf6]" />
+                <div className="space-y-1.5">
+                  <div className="h-3.5 w-28 rounded-full bg-[#efedf6]" />
+                  <div className="h-2.5 w-20 rounded-full bg-[#f4f2fa]" />
+                </div>
+              </div>
+            ) : (
+              <div className="flex items-center gap-3 min-w-0 flex-1">
+                <UserAvatar
+                  name={partnerName}
+                  seed={partner?.usernameLower || partnerUid}
+                  photoURL={partner?.photoURL}
+                  usePhoto={partner?.usePhoto ?? true}
+                  size="sm"
+                  showPresence
+                  status={presence.state}
+                />
+                <div className="min-w-0 flex-1">
+                  <h1 className="truncate text-[16px] font-bold tracking-[-0.015em] text-[#0b0b0f] leading-tight">
+                    {partnerName}
+                  </h1>
+                  <p
+                    className={`truncate text-[12.5px] leading-tight mt-0.5 ${
+                      isPartnerTyping
+                        ? 'text-[#4328c8] font-medium'
+                        : presence.state === 'online'
+                          ? 'text-[#15803d] font-medium'
+                          : 'text-[#63636e]'
+                    }`}
+                  >
+                    {partnerSubtitle}
+                  </p>
+                </div>
+              </div>
+            )}
+          </header>
+        )}
 
         {/* Messages Feed */}
         <div
@@ -373,6 +499,10 @@ export function ChatPage() {
                           seenAt={isOwn ? partnerReadAt : null}
                           isLatestOwn={isOwn && message.id === latestOwnId}
                           highlighted={highlightedId === message.id}
+                          selected={selectedMessage?.id === message.id}
+                          selectionActive={Boolean(selectedMessage)}
+                          onLongPress={handleLongPressMessage}
+                          onSelectToggle={handleSelectToggle}
                           onReply={handleSelectReply}
                           onJumpToMessage={handleJumpToMessage}
                           onRetry={handleRetry}
@@ -413,6 +543,67 @@ export function ChatPage() {
           />
         )}
       </section>
+
+      {/* Delete message confirmation dialog */}
+      {deleteModalOpen && selectedMessage && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-msg-title"
+          onClick={() => {
+            if (!deleting) setDeleteModalOpen(false);
+          }}
+          className="fixed inset-0 z-50 bg-[#0b0b0f]/35 backdrop-blur-xs flex items-center justify-center p-5 ping-enter-fast"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-[330px] rounded-[28px] bg-white border border-[#efedf6] shadow-[0_20px_50px_-14px_rgba(17,16,40,0.28)] p-6 ping-page-in"
+          >
+            <h2
+              id="delete-msg-title"
+              className="text-[19px] font-bold tracking-[-0.02em] text-[#0b0b0f]"
+            >
+              Delete message?
+            </h2>
+            <p className="mt-1.5 text-[13.5px] leading-[1.45] text-[#63636e]">
+              Choose how you would like to remove this message.
+            </p>
+
+            {deleteError && <ErrorMessage message={deleteError} className="mt-3" />}
+
+            <div className="mt-5 flex flex-col gap-2.5">
+              {selectedMessage.senderId === user?.uid && !selectedMessage.deletedForEveryone && (
+                <button
+                  type="button"
+                  disabled={deleting}
+                  onClick={() => void handleDeleteForEveryone()}
+                  className="h-11 w-full rounded-full bg-[#c62828] hover:bg-[#b71c1c] text-white text-[14px] font-semibold flex items-center justify-center cursor-pointer disabled:opacity-60 ping-press"
+                >
+                  {deleting ? 'Deleting...' : 'Delete for everyone'}
+                </button>
+              )}
+
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => void handleDeleteForMe()}
+                className="h-11 w-full rounded-full bg-[#f4f1fc] hover:bg-[#e8e2fa] text-[#c62828] text-[14px] font-semibold flex items-center justify-center cursor-pointer disabled:opacity-60 ping-press"
+              >
+                {deleting ? 'Deleting...' : 'Delete for me'}
+              </button>
+
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => setDeleteModalOpen(false)}
+                className="h-11 w-full rounded-full bg-white hover:bg-[#f6f5fa] border border-[#e7e5f0] text-[#111116] text-[14px] font-semibold flex items-center justify-center cursor-pointer disabled:opacity-60 ping-press"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { QueryDocumentSnapshot } from 'firebase/firestore';
 import {
+  deleteMessageForEveryone as deleteForEveryoneOnServer,
+  deleteMessageForMe as deleteForMeOnServer,
   loadOlderMessages,
   sendMessage as sendMessageToServer,
   subscribeToLatestMessages,
@@ -183,7 +185,36 @@ export function useMessages(conversationId: string | undefined, currentUid: stri
     [conversationId, currentUid, pendingMessages],
   );
 
-  const messages = mergeMessages(olderMessages, liveMessages, pendingMessages);
+  const deleteForMe = useCallback(
+    async (messageId: string) => {
+      if (!conversationId || !currentUid) return;
+      await deleteForMeOnServer(conversationId, messageId, currentUid);
+    },
+    [conversationId, currentUid],
+  );
 
-  return { messages, loading, loadingMore, hasMore, error, loadMore, send, retry };
+  const deleteForEveryone = useCallback(
+    async (messageId: string, isLatestMessage: boolean) => {
+      if (!conversationId || !currentUid) return;
+      await deleteForEveryoneOnServer(conversationId, messageId, isLatestMessage);
+    },
+    [conversationId, currentUid],
+  );
+
+  const messages = mergeMessages(olderMessages, liveMessages, pendingMessages).filter(
+    (m) => !(currentUid && m.deletedFor?.[currentUid]),
+  );
+
+  return {
+    messages,
+    loading,
+    loadingMore,
+    hasMore,
+    error,
+    loadMore,
+    send,
+    retry,
+    deleteForMe,
+    deleteForEveryone,
+  };
 }

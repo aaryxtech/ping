@@ -230,6 +230,43 @@ service cloud.firestore {
         && (!('replyTo' in data) || isValidReplyPreview(data.replyTo, convId));
     }
 
+    function isValidDeletedForMap(mapData, participants) {
+      return mapData is map
+        && mapData.keys().size() <= 2
+        && mapData.keys().hasOnly(participants)
+        && (!(participants[0] in mapData) || mapData[participants[0]] == true)
+        && (!(participants[1] in mapData) || mapData[participants[1]] == true);
+    }
+
+    function isOwnDeleteForMeUpdate(convId) {
+      let participants = get(/databases/$(database)/documents/conversations/$(convId)).data.participants;
+      return incoming().diff(existing()).affectedKeys().hasOnly(['deletedFor'])
+        && ('deletedFor' in incoming())
+        && isValidDeletedForMap(incoming().deletedFor, participants)
+        && (
+          (
+            !('deletedFor' in existing())
+            && incoming().deletedFor.keys().hasOnly([request.auth.uid])
+            && incoming().deletedFor[request.auth.uid] == true
+          )
+          || (
+            ('deletedFor' in existing())
+            && incoming().deletedFor.diff(existing().deletedFor).affectedKeys().hasOnly([request.auth.uid])
+            && incoming().deletedFor[request.auth.uid] == true
+          )
+        );
+    }
+
+    function isValidDeleteForEveryoneUpdate() {
+      return existing().senderId == request.auth.uid
+        && (!('deletedForEveryone' in existing()) || existing().deletedForEveryone == false)
+        && incoming().diff(existing()).affectedKeys().hasOnly(['deletedForEveryone', 'deletedAt', 'text', 'replyTo'])
+        && incoming().deletedForEveryone == true
+        && incoming().deletedAt == request.time
+        && incoming().text == ''
+        && !('replyTo' in incoming());
+    }
+
     function isValidPresence(data) {
       return data.keys().hasAll(['state', 'lastChanged'])
         && data.keys().hasOnly(['state', 'lastChanged'])
@@ -349,6 +386,13 @@ service cloud.firestore {
             && isOwnReceiptFieldUpdate('lastReadAt')
             && isOwnTypingFieldUpdate()
           )
+          ||
+          // Action: Update lastMessage preview to deleted tombstone when sender deletes latest message for everyone
+          (
+            existing().lastMessageSenderId == request.auth.uid
+            && incoming().lastMessage == 'This message was deleted'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['lastMessage', 'updatedAt'])
+          )
         );
 
       allow delete: if false;
@@ -376,7 +420,16 @@ service cloud.firestore {
           && getAfter(/databases/$(database)/documents/conversations/$(conversationId)).data.lastMessageSenderId == request.auth.uid
           && getAfter(/databases/$(database)/documents/conversations/$(conversationId)).data.lastMessageAt == request.time;
 
-        allow update, delete: if false;
+        allow update: if isVerifiedEmail()
+          && isValidConvId(conversationId)
+          && isValidId(messageId)
+          && isConversationParticipant(conversationId)
+          && (
+            isOwnDeleteForMeUpdate(conversationId)
+            || isValidDeleteForEveryoneUpdate()
+          );
+
+        allow delete: if false;
       }
     }
 

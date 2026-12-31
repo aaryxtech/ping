@@ -44,6 +44,9 @@ export interface ChatMessage {
   status: MessageDeliveryStatus;
   createdAt: Timestamp | null;
   replyTo?: MessageReplyPreview | null;
+  deletedFor?: Record<string, boolean>;
+  deletedForEveryone?: boolean;
+  deletedAt?: Timestamp | null;
   localCreatedAtMs?: number;
   errorMessage?: string;
 }
