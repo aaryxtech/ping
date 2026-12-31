@@ -1,6 +1,8 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 :root {
+  color-scheme: light;
   --ping-bg: #fcfcfe;
   --ping-surface: #ffffff;
   --ping-lavender-soft: #f2effa;
@@ -17,9 +19,32 @@
   --ping-offline: #d4d4dc;
   --ping-danger: #c62828;
   --ping-success: #15803d;
+  --ping-mark-eye: #ffffff;
   --ping-ease: cubic-bezier(0.22, 1, 0.36, 1);
   --ping-shadow-soft: 0 4px 20px -4px rgba(17, 16, 40, 0.06), 0 1px 4px -1px rgba(17, 16, 40, 0.04);
   --ping-shadow-card: 0 2px 12px -2px rgba(17, 16, 40, 0.05), 0 1px 2px rgba(17, 16, 40, 0.03);
+}
+
+.dark {
+  color-scheme: dark;
+  --ping-bg: #0c0c11;
+  --ping-surface: #16161f;
+  --ping-lavender-soft: #211d36;
+  --ping-lavender: #2b2447;
+  --ping-lavender-strong: #7360d4;
+  --ping-accent-ink: #b9abff;
+  --ping-dock-ink: #ece8ff;
+  --ping-ink: #f4f4f8;
+  --ping-ink-secondary: #a8a7b8;
+  --ping-ink-muted: #8a899d;
+  --ping-border: #262535;
+  --ping-border-strong: #35344a;
+  --ping-offline: #4e4d61;
+  --ping-danger: #f87171;
+  --ping-success: #4ade80;
+  --ping-mark-eye: #14131f;
+  --ping-shadow-soft: 0 8px 28px -6px rgba(0, 0, 0, 0.45), 0 2px 6px rgba(0, 0, 0, 0.25);
+  --ping-shadow-card: 0 4px 16px -4px rgba(0, 0, 0, 0.38), 0 1px 3px rgba(0, 0, 0, 0.24);
 }
 
 @layer base {
@@ -54,7 +79,7 @@
 /* Soft curved lavender ambient backdrops matching the three PING reference screens */
 .ping-backdrop {
   position: relative;
-  background-color: #ffffff;
+  background-color: var(--ping-surface);
   overflow-x: hidden;
 }
 
@@ -75,6 +100,25 @@
   background:
     radial-gradient(70% 42% at 95% 4%, rgba(226, 220, 246, 0.65) 0%, rgba(244, 241, 252, 0.25) 58%, rgba(252, 252, 254, 0) 100%),
     #fafafd;
+}
+
+.dark .ping-backdrop-login {
+  background:
+    radial-gradient(62% 48% at 105% 18%, rgba(92, 68, 210, 0.22) 0%, rgba(45, 36, 92, 0.08) 55%, rgba(12, 12, 17, 0) 100%),
+    radial-gradient(60% 42% at 96% 96%, rgba(110, 84, 224, 0.18) 0%, rgba(35, 28, 70, 0.08) 60%, rgba(12, 12, 17, 0) 100%),
+    #0c0c11;
+}
+
+.dark .ping-backdrop-username {
+  background:
+    radial-gradient(75% 58% at 100% 34%, rgba(92, 68, 210, 0.24) 0%, rgba(40, 32, 82, 0.1) 52%, rgba(12, 12, 17, 0) 80%),
+    #0c0c11;
+}
+
+.dark .ping-backdrop-chats {
+  background:
+    radial-gradient(70% 42% at 95% 4%, rgba(92, 68, 210, 0.2) 0%, rgba(38, 30, 76, 0.08) 58%, rgba(12, 12, 17, 0) 100%),
+    #0c0c11;
 }
 
 .ping-card-shadow {
@@ -314,3 +358,276 @@
     animation-duration: 0.01ms !important;
   }
 }
+
+/* Comprehensive dark-mode surface, border, and typography mapping for PING's palette */
+.dark .bg-\[\#fafafd\],
+.dark .bg-\[\#fcfcfe\] {
+  background-color: #0c0c11;
+}
+
+.dark .bg-white {
+  background-color: #16161f;
+}
+
+.dark .bg-white\/95 {
+  background-color: rgba(22, 22, 31, 0.94);
+}
+
+.dark .bg-white\/90 {
+  background-color: rgba(20, 20, 28, 0.9);
+}
+
+.dark .bg-white\/85 {
+  background-color: rgba(20, 20, 28, 0.86);
+}
+
+.dark .bg-white\/80 {
+  background-color: rgba(22, 22, 31, 0.82);
+}
+
+.dark .bg-\[\#f7f6fb\],
+.dark .bg-\[\#f6f4fb\],
+.dark .bg-\[\#f6f5fa\],
+.dark .bg-\[\#f4f3f9\],
+.dark .bg-\[\#f4f3f8\],
+.dark .bg-\[\#f5f3fa\],
+.dark .bg-\[\#f4f2fa\],
+.dark .bg-\[\#f0eff5\] {
+  background-color: #1f1f2b;
+}
+
+.dark .bg-\[\#efecfa\],
+.dark .bg-\[\#efecf8\]\/95,
+.dark .bg-\[\#efedf6\],
+.dark .bg-\[\#efeafd\],
+.dark .bg-\[\#f2effa\],
+.dark .bg-\[\#f4f1fc\],
+.dark .bg-\[\#f4f1fc\]\/95,
+.dark .bg-\[\#f1ecfc\],
+.dark .bg-\[\#e9e6f3\],
+.dark .bg-\[\#e9e5f5\],
+.dark .bg-\[\#ebe7f6\],
+.dark .bg-\[\#e4def6\]\/75 {
+  background-color: #241f3d;
+}
+
+.dark .bg-\[\#e9e8f0\],
+.dark .bg-\[\#ecebf2\] {
+  background-color: #2b2a3c;
+}
+
+.dark .hover\:bg-\[\#fbfaff\]:hover,
+.dark .hover\:bg-\[\#f7f6fb\]:hover,
+.dark .hover\:bg-\[\#f6f5fa\]:hover,
+.dark .hover\:bg-\[\#f6f4fc\]:hover {
+  background-color: #20202e;
+}
+
+.dark .hover\:bg-\[\#f4f1fc\]:hover,
+.dark .hover\:bg-\[\#f2effa\]:hover,
+.dark .hover\:bg-\[\#efecf8\]:hover,
+.dark .hover\:bg-\[\#ebe6f9\]:hover,
+.dark .hover\:bg-\[\#e8e2fa\]:hover,
+.dark .hover\:bg-\[\#e7e1f7\]:hover,
+.dark .hover\:bg-\[\#e5defb\]:hover,
+.dark .hover\:bg-\[\#ded9ee\]:hover,
+.dark .hover\:bg-\[\#e7e4f2\]:hover {
+  background-color: #302952;
+}
+
+.dark .hover\:bg-\[\#fdecec\]:hover {
+  background-color: rgba(239, 68, 68, 0.16);
+}
+
+/* Borders & dividers */
+.dark .border-\[\#ecebf3\],
+.dark .border-\[\#efedf6\],
+.dark .border-\[\#efedf6\]\/80,
+.dark .border-\[\#f1f0f6\],
+.dark .border-\[\#f0eff5\],
+.dark .border-\[\#f0eef6\],
+.dark .border-\[\#e7e5f0\],
+.dark .border-\[\#e8e6f2\],
+.dark .border-\[\#e6e4ef\],
+.dark .border-\[\#eae7f4\],
+.dark .border-\[\#ebeaf2\],
+.dark .border-\[\#dcdbe5\],
+.dark .border-\[\#d4d1e2\] {
+  border-color: #282738;
+}
+
+.dark .border-\[\#dfd7f7\],
+.dark .border-\[\#dcd3f6\],
+.dark .border-white\/80 {
+  border-color: #3c3464;
+}
+
+.dark .divide-\[\#f2f1f7\] > :not(:last-child) {
+  border-color: #242333;
+}
+
+.dark .ring-white {
+  --tw-ring-color: #28263d;
+}
+
+.dark .focus-within\:bg-white:focus-within,
+.dark .focus\:bg-white:focus {
+  background-color: #1c1c28;
+}
+
+.dark .focus-within\:border-\[\#c8baf0\]:focus-within,
+.dark .focus-within\:border-\[\#b9aceb\]:focus-within,
+.dark .focus-within\:border-\[\#9e8de6\]:focus-within,
+.dark .focus\:border-\[\#c8baf0\]:focus,
+.dark .focus\:border-\[\#9f8ee8\]:focus,
+.dark .hover\:border-\[\#dcd9eb\]:hover {
+  border-color: #7c6ae0;
+}
+
+/* Typography */
+.dark .text-\[\#0b0b0f\],
+.dark .text-\[\#111116\],
+.dark .text-\[\#111114\],
+.dark .text-\[\#16161c\],
+.dark .text-\[\#1c1c21\],
+.dark .text-\[\#1c1c24\],
+.dark .text-\[\#25252b\] {
+  color: #f4f3fa;
+}
+
+.dark .text-\[\#191750\],
+.dark .text-\[\#352299\],
+.dark .text-\[\#4328c8\] {
+  color: #bcb0ff;
+}
+
+.dark .text-\[\#3f3f4a\],
+.dark .text-\[\#454552\],
+.dark .text-\[\#585666\],
+.dark .text-\[\#5a5870\],
+.dark .text-\[\#5c5c68\],
+.dark .text-\[\#5e5e6a\],
+.dark .text-\[\#61616c\],
+.dark .text-\[\#63636e\],
+.dark .text-\[\#666672\],
+.dark .text-\[\#686873\],
+.dark .text-\[\#6a6a76\],
+.dark .text-\[\#6b6b76\],
+.dark .text-\[\#6e6e7a\],
+.dark .text-\[\#6e6d7a\] {
+  color: #aba9be;
+}
+
+.dark .text-\[\#767682\],
+.dark .text-\[\#7c7c88\],
+.dark .text-\[\#807f8d\],
+.dark .text-\[\#868692\],
+.dark .text-\[\#8a8a96\],
+.dark .text-\[\#8a8a98\],
+.dark .text-\[\#8b8b96\],
+.dark .text-\[\#8c8c98\] {
+  color: #88869c;
+}
+
+.dark .text-\[\#15803d\] {
+  color: #4ade80;
+}
+
+.dark .text-\[\#c62828\] {
+  color: #f87171;
+}
+
+.dark .placeholder\:text-\[\#7c7c88\]::placeholder,
+.dark .placeholder\:text-\[\#807f8d\]::placeholder,
+.dark .placeholder\:text-\[\#868692\]::placeholder {
+  color: #79788e;
+}
+
+/* Primary black CTA buttons turn into rich lavender-violet in dark mode for crisp contrast */
+.dark button.bg-\[\#0b0b0e\],
+.dark button[type='submit'].bg-\[\#0b0b0e\] {
+  background-color: #5b45de;
+  color: #ffffff;
+}
+
+.dark button.bg-\[\#0b0b0e\]:hover:not(:disabled) {
+  background-color: #6c57ea;
+}
+
+.dark button.disabled\:bg-\[\#d5d4de\]:disabled {
+  background-color: #2f2e42;
+  color: #7d7c94;
+}
+
+/* Dark toast pill stays distinct against dark chat background */
+.dark .bg-\[\#111118\]\/95 {
+  background-color: rgba(43, 38, 72, 0.96);
+  border: 1px solid #483f78;
+}
+
+/* Switch thumb stays crisp white on dark toggle */
+.dark button[role='switch'] > span {
+  background-color: #ffffff;
+}
+
+/* Avatar dot borders match dark card surface */
+.dark .border-white {
+  border-color: #16161f;
+}
+
+/* Subtle scrollbar in dark mode */
+.dark .ping-scroll {
+  scrollbar-color: rgba(155, 142, 224, 0.28) transparent;
+}
+
+.dark .ping-scroll::-webkit-scrollbar-thumb {
+  background-color: rgba(155, 142, 224, 0.28);
+}
+
+/* Gentle dark-mode highlight animation when jumping to a replied/pinned message */
+.dark .ping-msg-highlight {
+  animation: pingMsgHighlightDark 1100ms var(--ping-ease) forwards;
+}
+
+@keyframes pingMsgHighlightDark {
+  0% {
+    background-color: rgba(126, 106, 232, 0.36);
+  }
+  100% {
+    background-color: rgba(126, 106, 232, 0);
+  }
+}
+
+/* Dark-mode avatar fallback silhouette in UsernamePage */
+.dark .fill-\[\#25252b\],
+.dark .fill-\[\#585666\] {
+  fill: #cfcbe8;
+}
+
+/* Vibrant soft-lavender accent dots & quote borders in dark mode */
+.dark .border-\[\#4328c8\] {
+  border-color: #8f7cf0;
+}
+
+.dark .bg-\[\#4328c8\] {
+  background-color: #7963ee;
+}
+
+.dark .bg-\[\#4328c8\]\/80 {
+  background-color: rgba(154, 136, 250, 0.85);
+}
+
+/* Subtle border glow for floating dock shadow */
+.dark .shadow-\[0_12px_32px_-8px_rgba\(32\,24\,80\,0\.22\)\,0_2px_8px_rgba\(25\,23\,80\,0\.06\)\,inset_0_1px_1px_rgba\(255\,255\,255\,0\.92\)\] {
+  box-shadow: 0 12px 32px -8px rgba(0, 0, 0, 0.55), inset 0 1px 1px rgba(255, 255, 255, 0.08);
+}
+
+/* Note: ensure primary button inside UserSearchResultRow/ForwardModal stays crisp */
+.dark .hover\:bg-\[\#1e1c38\]:hover:not(:disabled),
+.dark .hover\:bg-\[\#1f1f27\]:hover:not(:disabled),
+.dark .hover\:bg-\[\#1f1f28\]:hover:not(:disabled),
+.dark .hover\:bg-\[\#1e1e26\]:hover:not(:disabled),
+.dark .hover\:bg-\[\#1e1e27\]:hover:not(:disabled) {
+  background-color: #6c57ea;
+}
+

@@ -136,6 +136,10 @@
             "pinnedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
             "pinnedAt": { "type": "string", "format": "date-time" }
           }
+        },
+        "deletedAt": {
+          "type": "object",
+          "description": "Optional per-user map of server timestamps marking when each participant deleted/cleared the chat for themselves."
         }
       },
       "required": [

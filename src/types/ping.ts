@@ -35,6 +35,7 @@ export interface Conversation {
   lastReadAt?: Record<string, Timestamp | null>;
   typingAt?: Record<string, Timestamp | null>;
   pinnedMessage?: PinnedMessage | null;
+  deletedAt?: Record<string, Timestamp | null>;
 }
 
 export type MessageDeliveryStatus = 'sending' | 'sent' | 'failed';

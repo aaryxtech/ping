@@ -1,15 +1,17 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, LogOut, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, LogOut, Moon, ShieldCheck, Sun } from 'lucide-react';
 import { UserAvatar } from '../components/UserAvatar';
 import { OnlineIndicator } from '../components/OnlineIndicator';
 import { ErrorMessage } from '../components/ErrorMessage';
 import { useAuth } from '../hooks/useAuth';
+import { useTheme } from '../context/ThemeContext';
 import { formatMemberSince } from '../utils/dateFormatter';
 import { getReadableErrorMessage } from '../services/firebase';
 
 export function SettingsPage() {
   const { user, profile, isOnlineSelf, logout, togglePhotoPreference } = useAuth();
+  const { isDark, toggleTheme } = useTheme();
   const navigate = useNavigate();
 
   const [loggingOut, setLoggingOut] = useState(false);
@@ -116,6 +118,38 @@ export function SettingsPage() {
               {formatMemberSince(profile?.createdAt)}
             </span>
           </div>
+        </section>
+
+        {/* Appearance */}
+        <section className="rounded-[22px] bg-white border border-[#efedf6] ping-card-shadow px-5 py-4 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3 min-w-0">
+            <span className="w-9 h-9 rounded-full bg-[#f2effa] text-[#4328c8] flex items-center justify-center shrink-0">
+              {isDark ? <Moon className="w-4.5 h-4.5" /> : <Sun className="w-4.5 h-4.5" />}
+            </span>
+            <div className="min-w-0">
+              <p className="text-[14.5px] font-semibold text-[#111116]">Dark mode</p>
+              <p className="text-[12px] text-[#868692]">
+                {isDark ? 'On · Obsidian lavender' : 'Off · Light lavender'}
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            role="switch"
+            aria-checked={isDark}
+            aria-label="Toggle dark mode"
+            onClick={toggleTheme}
+            className={`relative w-12 h-7 rounded-full transition-colors duration-200 cursor-pointer shrink-0 ${
+              isDark ? 'bg-[#5c46e0]' : 'bg-[#dcdbe6]'
+            }`}
+          >
+            <span
+              className={`block w-5.5 h-5.5 rounded-full bg-white shadow-[0_2px_6px_rgba(0,0,0,0.2)] transition-transform duration-200 ${
+                isDark ? 'translate-x-[23px]' : 'translate-x-[3px]'
+              }`}
+            />
+          </button>
         </section>
 
         {/* Privacy note */}

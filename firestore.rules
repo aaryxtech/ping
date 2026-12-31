@@ -197,7 +197,8 @@ service cloud.firestore {
           'deliveredAt',
           'lastReadAt',
           'typingAt',
-          'pinnedMessage'
+          'pinnedMessage',
+          'deletedAt'
         ])
         && data.participants is list
         && data.participants.size() == 2
@@ -220,6 +221,7 @@ service cloud.firestore {
         && isValidReceiptMap(data, 'deliveredAt', data.participants)
         && isValidReceiptMap(data, 'lastReadAt', data.participants)
         && isValidTypingMap(data, data.participants)
+        && isValidReceiptMap(data, 'deletedAt', data.participants)
         && (!('pinnedMessage' in data) || isValidPinnedMessage(data.pinnedMessage, data.participants));
     }
 
@@ -374,6 +376,7 @@ service cloud.firestore {
         && !('lastReadAt' in incoming())
         && !('typingAt' in incoming())
         && !('pinnedMessage' in incoming())
+        && !('deletedAt' in incoming())
         && exists(/databases/$(database)/documents/users/$(incoming().participants[0]))
         && exists(/databases/$(database)/documents/users/$(incoming().participants[1]));
 
@@ -396,9 +399,9 @@ service cloud.firestore {
             && incoming().diff(existing()).affectedKeys().hasOnly(['lastMessage', 'lastMessageAt', 'lastMessageSenderId', 'unreadFor', 'updatedAt'])
           )
           ||
-          // Action: Mark conversation delivered/seen or update typing status (caller may only update their own UID)
+          // Action: Mark conversation delivered/seen, update typing status, or delete chat for caller only
           (
-            incoming().diff(existing()).affectedKeys().hasOnly(['unreadFor', 'deliveredAt', 'lastReadAt', 'typingAt', 'updatedAt'])
+            incoming().diff(existing()).affectedKeys().hasOnly(['unreadFor', 'deliveredAt', 'lastReadAt', 'typingAt', 'deletedAt', 'updatedAt'])
             && (
               incoming().unreadFor == existing().unreadFor
               || (existing().unreadFor == request.auth.uid && incoming().unreadFor == '')
@@ -406,6 +409,7 @@ service cloud.firestore {
             && isOwnReceiptFieldUpdate('deliveredAt')
             && isOwnReceiptFieldUpdate('lastReadAt')
             && isOwnTypingFieldUpdate()
+            && isOwnReceiptFieldUpdate('deletedAt')
           )
           ||
           // Action: Update lastMessage preview to deleted tombstone when sender deletes latest message for everyone

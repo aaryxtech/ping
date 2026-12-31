@@ -44,7 +44,11 @@ function mergeMessages(
   });
 }
 
-export function useMessages(conversationId: string | undefined, currentUid: string | undefined) {
+export function useMessages(
+  conversationId: string | undefined,
+  currentUid: string | undefined,
+  clearedBeforeMs: number | null = null,
+) {
   const [liveMessages, setLiveMessages] = useState<ChatMessage[]>([]);
   const [olderMessages, setOlderMessages] = useState<ChatMessage[]>([]);
   const [pendingMessages, setPendingMessages] = useState<ChatMessage[]>([]);
@@ -201,9 +205,14 @@ export function useMessages(conversationId: string | undefined, currentUid: stri
     [conversationId, currentUid],
   );
 
-  const messages = mergeMessages(olderMessages, liveMessages, pendingMessages).filter(
-    (m) => !(currentUid && m.deletedFor?.[currentUid]),
-  );
+  const messages = mergeMessages(olderMessages, liveMessages, pendingMessages).filter((m) => {
+    if (currentUid && m.deletedFor?.[currentUid]) return false;
+    if (clearedBeforeMs !== null && m.createdAt) {
+      const msgMs = m.createdAt.toMillis?.() ?? null;
+      if (msgMs !== null && msgMs <= clearedBeforeMs) return false;
+    }
+    return true;
+  });
 
   return {
     messages,

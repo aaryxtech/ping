@@ -71,6 +71,7 @@ function mapConversation(id: string, data: DocumentData): Conversation {
     lastReadAt: mapTimestampMap(data.lastReadAt),
     typingAt: mapTimestampMap(data.typingAt),
     pinnedMessage: mapPinnedMessage(data.pinnedMessage),
+    deletedAt: mapTimestampMap(data.deletedAt),
   };
 }
 
@@ -228,6 +229,27 @@ export async function unpinConversationMessage(conversationId: string): Promise<
       pinnedMessage: null,
       updatedAt: serverTimestamp(),
     });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteConversationForMe(
+  conversationId: string,
+  currentUid: string,
+  clearUnread = false,
+): Promise<void> {
+  if (!conversationId || !currentUid) return;
+  const path = `conversations/${conversationId}`;
+  const payload: Record<string, unknown> = {
+    [`deletedAt.${currentUid}`]: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+  if (clearUnread) {
+    payload.unreadFor = '';
+  }
+  try {
+    await updateDoc(doc(requireDb(), 'conversations', conversationId), payload);
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }

@@ -72,7 +72,17 @@ export function useChats(uid: string | undefined) {
     };
   }, [uid]);
 
-  const items: ConversationWithPartner[] = conversations.map((conversation) => {
+  const visibleConversations = uid
+    ? conversations.filter((conv) => {
+        const myDeletedMs = timestampToMillis(conv.deletedAt?.[uid]);
+        if (myDeletedMs === null) return true;
+        const lastActivityMs =
+          timestampToMillis(conv.lastMessageAt) ?? timestampToMillis(conv.createdAt) ?? 0;
+        return lastActivityMs > myDeletedMs;
+      })
+    : conversations;
+
+  const items: ConversationWithPartner[] = visibleConversations.map((conversation) => {
     const partnerUid = uid ? getPartnerUid(conversation.participants, uid) : '';
     const isLastFromSelf = Boolean(
       uid && conversation.lastMessage && conversation.lastMessageSenderId === uid,

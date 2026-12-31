@@ -236,9 +236,13 @@ export const MessageBubble = memo(function MessageBubble({
       onTouchCancel={handleTouchEnd}
       className={`group relative flex flex-col ping-msg-in px-2 py-1 -mx-2 rounded-[18px] transition-colors duration-150 ${
         isOwn ? 'items-end' : 'items-start'
-      } ${selected ? 'bg-[#e7e1fa]/80' : selectionActive ? 'cursor-pointer hover:bg-[#f2effa]/60' : ''} ${
-        highlighted ? 'ping-msg-highlight' : ''
-      }`}
+      } ${
+        selected
+          ? 'bg-[#e7e1fa]/80 dark:bg-[#3a2f6e]/55'
+          : selectionActive
+            ? 'cursor-pointer hover:bg-[#f2effa]/60 dark:hover:bg-[#231f3b]/50'
+            : ''
+      } ${highlighted ? 'ping-msg-highlight' : ''}`}
     >
       {/* Subtle reply icon peeking in during directional swipe-to-reply */}
       {dragAbs > 4 && (
@@ -250,7 +254,7 @@ export const MessageBubble = memo(function MessageBubble({
               isOwn ? Math.min(18, dragAbs * 0.3) : -Math.min(18, dragAbs * 0.3)
             }px, -50%, 0) scale(${0.75 + swipeProgress * 0.25})`,
           }}
-          className={`pointer-events-none absolute top-1/2 w-8 h-8 rounded-full bg-[#efecfa] text-[#4328c8] flex items-center justify-center ${
+          className={`pointer-events-none absolute top-1/2 w-8 h-8 rounded-full bg-[#efecfa] dark:bg-[#292347] text-[#4328c8] dark:text-[#c7baff] flex items-center justify-center ${
             isOwn ? 'left-1' : 'right-1'
           }`}
         >
@@ -269,11 +273,11 @@ export const MessageBubble = memo(function MessageBubble({
         <div
           className={`min-w-0 px-3.5 sm:px-4 py-2.5 text-[14.5px] sm:text-[15px] leading-[1.45] break-words whitespace-pre-wrap select-none sm:select-text ${
             isDeletedForAll
-              ? 'bg-[#f4f3f8] text-[#7c7c88] border border-[#e7e5f0] italic rounded-[20px]'
+              ? 'bg-[#f4f3f8] dark:bg-[#191824] text-[#7c7c88] dark:text-[#8f8ea3] border border-[#e7e5f0] dark:border-[#2a293a] italic rounded-[20px]'
               : isOwn
-                ? 'bg-[#0b0b0e] text-white rounded-[20px] rounded-br-[6px]'
-                : 'bg-white text-[#111116] border border-[#ecebf3] rounded-[20px] rounded-bl-[6px] ping-card-shadow'
-          } ${selected ? 'ring-2 ring-[#4328c8]/50' : ''}`}
+                ? 'bg-[#0b0b0e] dark:bg-[#523dd4] text-white rounded-[20px] rounded-br-[6px]'
+                : 'bg-white dark:bg-[#191924] text-[#111116] dark:text-[#f2f1f8] border border-[#ecebf3] dark:border-[#2a293a] rounded-[20px] rounded-bl-[6px] ping-card-shadow'
+          } ${selected ? 'ring-2 ring-[#4328c8]/50 dark:ring-[#9f8ee8]/70' : ''}`}
         >
           {isDeletedForAll ? (
             <span className="inline-flex items-center gap-1.5 text-[13.5px] sm:text-[14px]">

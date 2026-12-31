@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { User, UserPlus } from 'lucide-react';
+import { Moon, Sun, User, UserPlus } from 'lucide-react';
 import { PingLogo, PingMark } from '../components/PingLogo';
 import { OnlineIndicator } from '../components/OnlineIndicator';
 import { SearchBar } from '../components/SearchBar';
@@ -9,15 +9,17 @@ import { BottomDock } from '../components/BottomDock';
 import { UserSearchResultRow } from '../components/UserSearchResultRow';
 import { ErrorMessage } from '../components/ErrorMessage';
 import { useAuth } from '../hooks/useAuth';
+import { useTheme } from '../context/ThemeContext';
 import { useChats } from '../hooks/useChats';
 import { searchUsersByUsername } from '../services/userService';
-import { getOrCreateConversation } from '../services/chatService';
+import { deleteConversationForMe, getOrCreateConversation } from '../services/chatService';
 import { getReadableErrorMessage } from '../services/firebase';
 import { sanitizeHttpsUrl } from '../utils/urlValidation';
-import type { UserProfile } from '../types/ping';
+import type { ConversationWithPartner, UserProfile } from '../types/ping';
 
 export function ChatsSidebar({ activeConversationId }: { activeConversationId?: string }) {
   const { user, profile, isOnlineSelf } = useAuth();
+  const { isDark, toggleTheme } = useTheme();
   const navigate = useNavigate();
   const { chats, loading, error } = useChats(user?.uid);
 
@@ -28,7 +30,12 @@ export function ChatsSidebar({ activeConversationId }: { activeConversationId?: 
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [openingUid, setOpeningUid] = useState<string | null>(null);
+  const [chatToDelete, setChatToDelete] = useState<ConversationWithPartner | null>(null);
+  const [deletingChat, setDeletingChat] = useState(false);
+  const [deleteChatError, setDeleteChatError] = useState<string | null>(null);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
 
   const trimmedQuery = searchQuery.trim();
   const safeAvatarUrl = sanitizeHttpsUrl(profile?.photoURL);
@@ -99,6 +106,59 @@ export function ChatsSidebar({ activeConversationId }: { activeConversationId?: 
     }
   };
 
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!chatToDelete) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !deletingChat) {
+        setChatToDelete(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [chatToDelete, deletingChat]);
+
+  const showToast = (msg: string) => {
+    if (toastTimerRef.current) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    setToastMessage(msg);
+    toastTimerRef.current = window.setTimeout(() => {
+      setToastMessage(null);
+    }, 2400);
+  };
+
+  const handleRequestDeleteChat = (item: ConversationWithPartner) => {
+    setDeleteChatError(null);
+    setChatToDelete(item);
+  };
+
+  const handleConfirmDeleteChat = async () => {
+    if (!user?.uid || !chatToDelete || deletingChat) return;
+    setDeletingChat(true);
+    setDeleteChatError(null);
+    const target = chatToDelete;
+    try {
+      await deleteConversationForMe(target.conversation.id, user.uid, target.isUnread);
+      setChatToDelete(null);
+      if (activeConversationId === target.conversation.id) {
+        navigate('/chats');
+      }
+      showToast('Chat deleted');
+    } catch (err) {
+      setDeleteChatError(getReadableErrorMessage(err, 'Could not delete this chat.'));
+    } finally {
+      setDeletingChat(false);
+    }
+  };
+
   return (
     <div className="relative h-full min-h-0 flex flex-col ping-backdrop-chats">
       {/* Focused header: responsive across 320px phones to wide desktops, smooth scroll elevation */}
@@ -118,8 +178,17 @@ export function ChatsSidebar({ activeConversationId }: { activeConversationId?: 
           <PingLogo size="sm" showWordmark />
         </button>
 
-        <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
+        <div className="flex items-center gap-2 shrink-0">
           <OnlineIndicator online={isOnlineSelf} className="whitespace-nowrap" />
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+            title={isDark ? 'Light mode' : 'Dark mode'}
+            className="w-10 h-10 min-w-[40px] min-h-[40px] rounded-full bg-[#e9e6f3] hover:bg-[#ded9ee] flex items-center justify-center text-[#585666] cursor-pointer shrink-0 ping-press"
+          >
+            {isDark ? <Sun className="w-[18px] h-[18px]" /> : <Moon className="w-[18px] h-[18px]" />}
+          </button>
           <button
             type="button"
             onClick={() => navigate('/settings')}
@@ -224,6 +293,7 @@ export function ChatsSidebar({ activeConversationId }: { activeConversationId?: 
               error={error}
               activeConversationId={activeConversationId}
               onSelectChat={(conversationId) => navigate(`/chat/${conversationId}`)}
+              onLongPressChat={handleRequestDeleteChat}
               onFindFriends={() => navigate('/search')}
             />
           </section>
@@ -231,6 +301,70 @@ export function ChatsSidebar({ activeConversationId }: { activeConversationId?: 
       </div>
 
       <BottomDock active />
+
+      {/* Delete chat confirmation dialog */}
+      {chatToDelete && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-chat-title"
+          onClick={() => {
+            if (!deletingChat) setChatToDelete(null);
+          }}
+          className="fixed inset-0 z-50 bg-[#0b0b0f]/35 backdrop-blur-xs flex items-center justify-center p-5 ping-enter-fast"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-[330px] rounded-[28px] bg-white border border-[#efedf6] shadow-[0_20px_50px_-14px_rgba(17,16,40,0.28)] p-6 ping-page-in"
+          >
+            <h2
+              id="delete-chat-title"
+              className="text-[19px] font-bold tracking-[-0.02em] text-[#0b0b0f]"
+            >
+              Delete chat?
+            </h2>
+            <p className="mt-1.5 text-[13.5px] leading-[1.45] text-[#63636e]">
+              Remove your conversation with{' '}
+              <span className="font-semibold text-[#111116]">
+                {chatToDelete.partner?.displayName || chatToDelete.partner?.username || 'this user'}
+              </span>{' '}
+              from your chat list? It will reappear if you send or receive a new message.
+            </p>
+
+            {deleteChatError && <ErrorMessage message={deleteChatError} className="mt-3" />}
+
+            <div className="mt-5 flex flex-col gap-2.5">
+              <button
+                type="button"
+                disabled={deletingChat}
+                onClick={() => void handleConfirmDeleteChat()}
+                className="h-11 w-full rounded-full bg-[#c62828] hover:bg-[#b71c1c] text-white text-[14px] font-semibold flex items-center justify-center cursor-pointer disabled:opacity-60 ping-press"
+              >
+                {deletingChat ? 'Deleting...' : 'Delete chat'}
+              </button>
+
+              <button
+                type="button"
+                disabled={deletingChat}
+                onClick={() => setChatToDelete(null)}
+                className="h-11 w-full rounded-full bg-white hover:bg-[#f6f5fa] border border-[#e7e5f0] text-[#111116] text-[14px] font-semibold flex items-center justify-center cursor-pointer disabled:opacity-60 ping-press"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {toastMessage && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed left-1/2 -translate-x-1/2 bottom-24 z-50 px-4 py-2.5 rounded-full bg-[#111118]/95 text-white text-[13.5px] font-medium shadow-[0_12px_30px_-8px_rgba(11,11,18,0.45)] ping-enter-fast"
+        >
+          {toastMessage}
+        </div>
+      )}
     </div>
   );
 }

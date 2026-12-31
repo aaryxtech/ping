@@ -1,4 +1,4 @@
-import { memo } from 'react';
+import { memo, useEffect, useRef, type MouseEvent, type TouchEvent } from 'react';
 import { Check, CheckCheck, ChevronRight } from 'lucide-react';
 import { UserAvatar } from './UserAvatar';
 import { usePresence } from '../hooks/usePresence';
@@ -6,16 +6,20 @@ import { usePartnerTyping } from '../hooks/useTyping';
 import { formatChatListTime } from '../utils/dateFormatter';
 import type { ConversationWithPartner } from '../types/ping';
 
+const LONG_PRESS_MS = 460;
+
 interface ChatListItemProps {
   item: ConversationWithPartner;
   isActive?: boolean;
   onSelect: (conversationId: string) => void;
+  onLongPress?: (item: ConversationWithPartner) => void;
 }
 
 export const ChatListItem = memo(function ChatListItem({
   item,
   isActive = false,
   onSelect,
+  onLongPress,
 }: ChatListItemProps) {
   const { conversation, partner, partnerUid, isUnread, isLastFromSelf, lastMessageReceipt } = item;
   const presence = usePresence(partnerUid, { live: false });
@@ -25,11 +29,77 @@ export const ChatListItem = memo(function ChatListItem({
   const preview = conversation.lastMessage || 'Say hello to start chatting';
   const timeText = formatChatListTime(conversation.lastMessageAt ?? conversation.updatedAt);
 
+  const startXRef = useRef<number | null>(null);
+  const startYRef = useRef<number | null>(null);
+  const longPressTimerRef = useRef<number | null>(null);
+  const didLongPressRef = useRef(false);
+
+  const clearLongPress = () => {
+    if (longPressTimerRef.current !== null) {
+      window.clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    return () => clearLongPress();
+  }, []);
+
+  const handleTouchStart = (e: TouchEvent<HTMLButtonElement>) => {
+    if (!onLongPress || e.touches.length !== 1) return;
+    startXRef.current = e.touches[0].clientX;
+    startYRef.current = e.touches[0].clientY;
+    didLongPressRef.current = false;
+
+    clearLongPress();
+    longPressTimerRef.current = window.setTimeout(() => {
+      didLongPressRef.current = true;
+      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+        navigator.vibrate(14);
+      }
+      onLongPress(item);
+    }, LONG_PRESS_MS);
+  };
+
+  const handleTouchMove = (e: TouchEvent<HTMLButtonElement>) => {
+    if (startXRef.current === null || startYRef.current === null) return;
+    const dx = Math.abs(e.touches[0].clientX - startXRef.current);
+    const dy = Math.abs(e.touches[0].clientY - startYRef.current);
+    if (dx > 10 || dy > 10) {
+      clearLongPress();
+    }
+  };
+
+  const handleTouchEnd = () => {
+    clearLongPress();
+    startXRef.current = null;
+    startYRef.current = null;
+  };
+
+  const handleContextMenu = (e: MouseEvent<HTMLButtonElement>) => {
+    if (!onLongPress) return;
+    e.preventDefault();
+    onLongPress(item);
+  };
+
+  const handleClick = () => {
+    if (didLongPressRef.current) {
+      didLongPressRef.current = false;
+      return;
+    }
+    onSelect(conversation.id);
+  };
+
   return (
     <button
       type="button"
-      onClick={() => onSelect(conversation.id)}
-      className={`ping-list-item-perf ping-press w-full min-h-[72px] sm:min-h-[76px] px-3 sm:px-3.5 py-2.5 sm:py-3 rounded-[20px] flex items-center gap-3 sm:gap-3.5 text-left cursor-pointer border ${
+      onClick={handleClick}
+      onContextMenu={handleContextMenu}
+      onTouchStart={handleTouchStart}
+      onTouchMove={handleTouchMove}
+      onTouchEnd={handleTouchEnd}
+      onTouchCancel={handleTouchEnd}
+      className={`ping-list-item-perf ping-press select-none w-full min-h-[72px] sm:min-h-[76px] px-3 sm:px-3.5 py-2.5 sm:py-3 rounded-[20px] flex items-center gap-3 sm:gap-3.5 text-left cursor-pointer border ${
         isActive
           ? 'bg-[#f4f1fc] border-[#dcd3f6]'
           : 'bg-white border-[#f1f0f6] hover:bg-[#fbfaff] ping-card-shadow'

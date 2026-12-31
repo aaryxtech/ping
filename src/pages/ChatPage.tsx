@@ -68,6 +68,7 @@ export function ChatPage() {
 
   const partnerUid =
     conversation && user?.uid ? getPartnerUid(conversation.participants, user.uid) : '';
+  const myDeletedMs = user?.uid ? timestampToMillis(conversation?.deletedAt?.[user.uid]) : null;
   const presence = usePresence(partnerUid || undefined, { live: true });
   const isPartnerTyping = usePartnerTyping(conversation, partnerUid);
   const { notifyTyping, stopTyping } = useTypingPublisher(conversationId, user?.uid);
@@ -82,7 +83,7 @@ export function ChatPage() {
     retry,
     deleteForMe,
     deleteForEveryone,
-  } = useMessages(conversationId, user?.uid);
+  } = useMessages(conversationId, user?.uid, myDeletedMs);
 
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
@@ -644,7 +645,10 @@ export function ChatPage() {
         )}
 
         {/* Pinned Message Banner */}
-        {!convError && conversation?.pinnedMessage && (
+        {!convError &&
+          conversation?.pinnedMessage &&
+          (myDeletedMs === null ||
+            (timestampToMillis(conversation.pinnedMessage.pinnedAt) ?? 0) > myDeletedMs) && (
           <div className="shrink-0 bg-white/95 backdrop-blur-md border-b border-[#ecebf3] px-3 sm:px-5 py-2 flex items-center gap-2.5 ping-enter-fast">
             <button
               type="button"

@@ -10,6 +10,7 @@ interface ChatListProps {
   error: string | null;
   activeConversationId?: string;
   onSelectChat: (conversationId: string) => void;
+  onLongPressChat?: (item: ConversationWithPartner) => void;
   onFindFriends: () => void;
 }
 
@@ -19,6 +20,7 @@ export function ChatList({
   error,
   activeConversationId,
   onSelectChat,
+  onLongPressChat,
   onFindFriends,
 }: ChatListProps) {
   if (error) {
@@ -73,6 +75,7 @@ export function ChatList({
           item={item}
           isActive={item.conversation.id === activeConversationId}
           onSelect={onSelectChat}
+          onLongPress={onLongPressChat}
         />
       ))}
     </div>
