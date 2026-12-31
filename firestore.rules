@@ -48,7 +48,7 @@ service cloud.firestore {
     }
 
     function isConversationParticipant(convId) {
-      return isSignedIn()
+      return isVerifiedEmail()
         && isValidConvId(convId)
         && request.auth.uid in get(/databases/$(database)/documents/conversations/$(convId)).data.participants;
     }
@@ -162,9 +162,9 @@ service cloud.firestore {
     // Public User Profiles (Strictly No Email / No PII)
     // ---------------------------------------------------------
     match /users/{uid} {
-      allow get: if isSignedIn() && isValidId(uid);
+      allow get: if isVerifiedEmail() && isValidId(uid);
 
-      allow list: if isSignedIn()
+      allow list: if isVerifiedEmail()
         && request.query.limit != null
         && request.query.limit <= 20
         && existing().isActive == true;
@@ -195,7 +195,7 @@ service cloud.firestore {
     // Unique Username Reservation Locks (Immutable)
     // ---------------------------------------------------------
     match /usernames/{usernameLower} {
-      allow get: if isSignedIn() && isValidUsernameLower(usernameLower);
+      allow get: if isVerifiedEmail() && isValidUsernameLower(usernameLower);
 
       allow list: if false;
 
@@ -214,11 +214,11 @@ service cloud.firestore {
     // One-to-One Private Conversations
     // ---------------------------------------------------------
     match /conversations/{conversationId} {
-      allow get: if isSignedIn()
+      allow get: if isVerifiedEmail()
         && isValidConvId(conversationId)
         && request.auth.uid in existing().participants;
 
-      allow list: if isSignedIn()
+      allow list: if isVerifiedEmail()
         && request.auth.uid in existing().participants
         && request.query.limit != null
         && request.query.limit <= 50;
@@ -250,6 +250,7 @@ service cloud.firestore {
             incoming().lastMessageSenderId == request.auth.uid
             && incoming().lastMessageAt == request.time
             && incoming().lastMessage.size() >= 1
+            && incoming().lastMessage.size() <= 140
             && (incoming().unreadFor == existing().participants[0] || incoming().unreadFor == existing().participants[1])
             && incoming().unreadFor != request.auth.uid
             && incoming().diff(existing()).affectedKeys().hasOnly(['lastMessage', 'lastMessageAt', 'lastMessageSenderId', 'unreadFor', 'updatedAt'])
@@ -269,12 +270,12 @@ service cloud.firestore {
       // Messages Subcollection (Master Gate via Parent Doc)
       // -------------------------------------------------------
       match /messages/{messageId} {
-        allow get: if isSignedIn()
+        allow get: if isVerifiedEmail()
           && isValidConvId(conversationId)
           && isValidId(messageId)
           && isConversationParticipant(conversationId);
 
-        allow list: if isSignedIn()
+        allow list: if isVerifiedEmail()
           && isConversationParticipant(conversationId)
           && request.query.limit != null
           && request.query.limit <= 50;
@@ -296,7 +297,7 @@ service cloud.firestore {
     // Best-Effort Presence Heartbeats (No Collection Listing)
     // ---------------------------------------------------------
     match /presence/{uid} {
-      allow get: if isSignedIn() && isValidId(uid);
+      allow get: if isVerifiedEmail() && isValidId(uid);
 
       allow list: if false;
 

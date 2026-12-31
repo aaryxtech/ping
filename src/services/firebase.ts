@@ -6,8 +6,6 @@ import {
   getDocFromServer,
   type Firestore,
 } from 'firebase/firestore';
-import appletConfig from '../../firebase-applet-config.json';
-
 interface FirebaseResolvedConfig {
   apiKey: string;
   authDomain: string;
@@ -18,22 +16,12 @@ interface FirebaseResolvedConfig {
 
 const env = import.meta.env;
 
-const usingEnvOverrides = Boolean(
-  env.VITE_FIREBASE_API_KEY ||
-    env.VITE_FIREBASE_AUTH_DOMAIN ||
-    env.VITE_FIREBASE_PROJECT_ID ||
-    env.VITE_FIREBASE_APP_ID,
-);
-
 const resolvedConfig: FirebaseResolvedConfig = {
-  apiKey: env.VITE_FIREBASE_API_KEY || appletConfig.apiKey || '',
-  authDomain: env.VITE_FIREBASE_AUTH_DOMAIN || appletConfig.authDomain || '',
-  projectId: env.VITE_FIREBASE_PROJECT_ID || appletConfig.projectId || '',
-  appId: env.VITE_FIREBASE_APP_ID || appletConfig.appId || '',
-  firestoreDatabaseId:
-    env.VITE_FIREBASE_FIRESTORE_DATABASE_ID ||
-    (!usingEnvOverrides ? appletConfig.firestoreDatabaseId : undefined) ||
-    undefined,
+  apiKey: env.VITE_FIREBASE_API_KEY?.trim() || '',
+  authDomain: env.VITE_FIREBASE_AUTH_DOMAIN?.trim() || '',
+  projectId: env.VITE_FIREBASE_PROJECT_ID?.trim() || '',
+  appId: env.VITE_FIREBASE_APP_ID?.trim() || '',
+  firestoreDatabaseId: env.VITE_FIREBASE_FIRESTORE_DATABASE_ID?.trim() || undefined,
 };
 
 const requiredEntries: Array<[string, string]> = [
@@ -49,11 +37,7 @@ export const missingFirebaseVars: string[] = requiredEntries
 
 export const isFirebaseConfigured = missingFirebaseVars.length === 0;
 
-export const firebaseConfigSource: 'env' | 'applet-config' | 'missing' = !isFirebaseConfigured
-  ? 'missing'
-  : usingEnvOverrides
-    ? 'env'
-    : 'applet-config';
+export const firebaseConfigSource: 'env' | 'missing' = isFirebaseConfigured ? 'env' : 'missing';
 
 let app: FirebaseApp | null = null;
 let auth: Auth | null = null;
@@ -114,14 +98,10 @@ export interface FirestoreErrorInfo {
   path: string | null;
   authInfo: {
     userId?: string | null;
-    email?: string | null;
     emailVerified?: boolean | null;
     isAnonymous?: boolean | null;
     tenantId?: string | null;
-    providerInfo?: {
-      providerId?: string | null;
-      email?: string | null;
-    }[];
+    providerIds: string[];
   };
 }
 
@@ -134,21 +114,18 @@ export function handleFirestoreError(
   const errInfo: FirestoreErrorInfo = {
     error: error instanceof Error ? error.message : String(error),
     authInfo: {
-      userId: currentUser?.uid,
-      email: currentUser?.email,
-      emailVerified: currentUser?.emailVerified,
-      isAnonymous: currentUser?.isAnonymous,
-      tenantId: currentUser?.tenantId,
-      providerInfo:
-        currentUser?.providerData?.map((provider) => ({
-          providerId: provider.providerId,
-          email: provider.email,
-        })) || [],
+      userId: currentUser?.uid ?? null,
+      emailVerified: currentUser?.emailVerified ?? null,
+      isAnonymous: currentUser?.isAnonymous ?? null,
+      tenantId: currentUser?.tenantId ?? null,
+      providerIds: currentUser?.providerData?.map((provider) => provider.providerId) || [],
     },
     operationType,
     path,
   };
-  console.error('Firestore Error: ', JSON.stringify(errInfo));
+  if (import.meta.env.DEV) {
+    console.error('Firestore Error: ', JSON.stringify(errInfo));
+  }
   throw new Error(JSON.stringify(errInfo));
 }
 
@@ -183,7 +160,11 @@ async function testConnection() {
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
   } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
+    if (
+      import.meta.env.DEV &&
+      error instanceof Error &&
+      error.message.includes('the client is offline')
+    ) {
       console.error('Please check your Firebase configuration.');
     }
   }

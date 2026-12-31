@@ -4,8 +4,73 @@ import fs from 'fs';
 import path from 'path';
 import {defineConfig} from 'vite';
 
+interface MinimalAppletConfig {
+  apiKey?: string;
+  authDomain?: string;
+  projectId?: string;
+  appId?: string;
+  firestoreDatabaseId?: string;
+}
+
+function loadMinimalFirebaseDefines(): Record<string, string> {
+  let fileCfg: MinimalAppletConfig = {};
+  const cfgPath = path.resolve(__dirname, 'firebase-applet-config.json');
+  if (fs.existsSync(cfgPath)) {
+    try {
+      const parsed = JSON.parse(fs.readFileSync(cfgPath, 'utf-8')) as Record<string, unknown>;
+      fileCfg = {
+        apiKey: typeof parsed.apiKey === 'string' ? parsed.apiKey : undefined,
+        authDomain: typeof parsed.authDomain === 'string' ? parsed.authDomain : undefined,
+        projectId: typeof parsed.projectId === 'string' ? parsed.projectId : undefined,
+        appId: typeof parsed.appId === 'string' ? parsed.appId : undefined,
+        firestoreDatabaseId:
+          typeof parsed.firestoreDatabaseId === 'string' ? parsed.firestoreDatabaseId : undefined,
+      };
+    } catch {
+      fileCfg = {};
+    }
+  }
+
+  const pick = (envKey: string, fallback?: string): string => {
+    const fromEnv = process.env[envKey];
+    if (typeof fromEnv === 'string' && fromEnv.trim().length > 0) {
+      return fromEnv.trim();
+    }
+    return typeof fallback === 'string' ? fallback.trim() : '';
+  };
+
+  const hasEnvOverrides = Boolean(
+    process.env.VITE_FIREBASE_API_KEY?.trim() ||
+      process.env.VITE_FIREBASE_AUTH_DOMAIN?.trim() ||
+      process.env.VITE_FIREBASE_PROJECT_ID?.trim() ||
+      process.env.VITE_FIREBASE_APP_ID?.trim(),
+  );
+
+  return {
+    'import.meta.env.VITE_FIREBASE_API_KEY': JSON.stringify(
+      pick('VITE_FIREBASE_API_KEY', fileCfg.apiKey),
+    ),
+    'import.meta.env.VITE_FIREBASE_AUTH_DOMAIN': JSON.stringify(
+      pick('VITE_FIREBASE_AUTH_DOMAIN', fileCfg.authDomain),
+    ),
+    'import.meta.env.VITE_FIREBASE_PROJECT_ID': JSON.stringify(
+      pick('VITE_FIREBASE_PROJECT_ID', fileCfg.projectId),
+    ),
+    'import.meta.env.VITE_FIREBASE_APP_ID': JSON.stringify(
+      pick('VITE_FIREBASE_APP_ID', fileCfg.appId),
+    ),
+    'import.meta.env.VITE_FIREBASE_FIRESTORE_DATABASE_ID': JSON.stringify(
+      pick(
+        'VITE_FIREBASE_FIRESTORE_DATABASE_ID',
+        hasEnvOverrides ? undefined : fileCfg.firestoreDatabaseId,
+      ),
+    ),
+  };
+}
+
 export default defineConfig(() => {
   return {
+    define: loadMinimalFirebaseDefines(),
     plugins: [
       react(),
       tailwindcss(),

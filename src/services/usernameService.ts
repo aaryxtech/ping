@@ -2,6 +2,7 @@ import { doc, getDoc, runTransaction, serverTimestamp } from 'firebase/firestore
 import type { User } from 'firebase/auth';
 import { requireDb, handleFirestoreError, OperationType } from './firebase';
 import { validateUsername } from '../utils/usernameValidation';
+import { sanitizeHttpsUrl } from '../utils/urlValidation';
 import type { UserProfile } from '../types/ping';
 
 export async function checkUsernameAvailability(rawUsername: string): Promise<{
@@ -31,13 +32,6 @@ function sanitizeDisplayName(user: User, fallbackUsername: string): string {
   return safe.slice(0, 60);
 }
 
-function sanitizePhotoUrl(rawUrl: string | null): string {
-  if (!rawUrl) return '';
-  const trimmed = rawUrl.trim();
-  if (!trimmed.startsWith('https://')) return '';
-  return trimmed.slice(0, 500);
-}
-
 export async function claimUsernameAndCreateProfile(
   user: User,
   rawUsername: string,
@@ -54,7 +48,7 @@ export async function claimUsernameAndCreateProfile(
   const userRef = doc(requireDb(), 'users', user.uid);
 
   const displayName = sanitizeDisplayName(user, trimmedUsername);
-  const photoURL = sanitizePhotoUrl(user.photoURL);
+  const photoURL = sanitizeHttpsUrl(user.photoURL);
 
   try {
     await runTransaction(requireDb(), async (transaction) => {

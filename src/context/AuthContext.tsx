@@ -97,7 +97,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           presenceCleanupRef.current = startPresenceTracking(firebaseUser.uid);
         }
       } catch (err) {
-        console.error('Failed to load user profile:', err);
+        if (import.meta.env.DEV) {
+          console.error('Failed to load user profile:', err);
+        }
         if (!active) return;
         setProfileState(null);
       } finally {

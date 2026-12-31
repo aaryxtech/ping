@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { sanitizeHttpsUrl } from '../utils/urlValidation';
 import type { PresenceStatus } from '../types/ping';
 
 interface UserAvatarProps {
@@ -56,7 +57,8 @@ export function UserAvatar({
   className = '',
 }: UserAvatarProps) {
   const [imageError, setImageError] = useState(false);
-  const showImage = Boolean(photoURL && usePhoto && !imageError);
+  const safePhotoUrl = sanitizeHttpsUrl(photoURL);
+  const showImage = Boolean(safePhotoUrl && usePhoto && !imageError);
   const initial = (name.trim()[0] || 'P').toUpperCase();
   const tone = AVATAR_TONES[getToneIndex(seed || name || 'ping')];
 
@@ -79,7 +81,7 @@ export function UserAvatar({
     <div className={`relative inline-flex shrink-0 ${className}`}>
       {showImage ? (
         <img
-          src={photoURL}
+          src={safePhotoUrl}
           alt={name}
           referrerPolicy="no-referrer"
           onError={() => setImageError(true)}

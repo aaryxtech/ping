@@ -13,6 +13,7 @@ import { useChats } from '../hooks/useChats';
 import { searchUsersByUsername } from '../services/userService';
 import { getOrCreateConversation } from '../services/chatService';
 import { getReadableErrorMessage } from '../services/firebase';
+import { sanitizeHttpsUrl } from '../utils/urlValidation';
 import type { UserProfile } from '../types/ping';
 
 export function ChatsSidebar({ activeConversationId }: { activeConversationId?: string }) {
@@ -30,6 +31,7 @@ export function ChatsSidebar({ activeConversationId }: { activeConversationId?: 
   const scrollRef = useRef<HTMLDivElement | null>(null);
 
   const trimmedQuery = searchQuery.trim();
+  const safeAvatarUrl = sanitizeHttpsUrl(profile?.photoURL);
 
   useEffect(() => {
     const el = scrollRef.current;
@@ -124,9 +126,9 @@ export function ChatsSidebar({ activeConversationId }: { activeConversationId?: 
             aria-label="Account settings"
             className="w-10 h-10 min-w-[40px] min-h-[40px] rounded-full bg-[#e9e6f3] hover:bg-[#ded9ee] flex items-center justify-center overflow-hidden cursor-pointer shrink-0 ping-press"
           >
-            {profile?.photoURL && profile.usePhoto && !avatarError ? (
+            {safeAvatarUrl && profile?.usePhoto && !avatarError ? (
               <img
-                src={profile.photoURL}
+                src={safeAvatarUrl}
                 alt={profile.displayName || profile.username}
                 referrerPolicy="no-referrer"
                 onError={() => setAvatarError(true)}

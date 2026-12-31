@@ -13,7 +13,9 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
-    console.error('PING application error:', error, info);
+    if (import.meta.env.DEV) {
+      console.error('PING application error:', error, info);
+    }
   }
 
   render() {

@@ -12,16 +12,18 @@ import {
 } from 'firebase/firestore';
 import { requireDb, handleFirestoreError, OperationType } from './firebase';
 import { normalizeUsername } from '../utils/usernameValidation';
+import { sanitizeHttpsUrl } from '../utils/urlValidation';
 import type { UserProfile } from '../types/ping';
 
 function mapUserProfile(uid: string, data: DocumentData): UserProfile {
+  const photoURL = typeof data.photoURL === 'string' ? sanitizeHttpsUrl(data.photoURL) : '';
   return {
     uid,
     username: String(data.username || ''),
     usernameLower: String(data.usernameLower || ''),
     displayName: String(data.displayName || data.username || ''),
-    photoURL: typeof data.photoURL === 'string' ? data.photoURL : '',
-    usePhoto: typeof data.usePhoto === 'boolean' ? data.usePhoto : Boolean(data.photoURL),
+    photoURL,
+    usePhoto: typeof data.usePhoto === 'boolean' ? data.usePhoto : Boolean(photoURL),
     isActive: Boolean(data.isActive),
     createdAt: data.createdAt ?? null,
     updatedAt: data.updatedAt ?? null,
@@ -51,8 +53,11 @@ export async function updateUserPhotoPreference(
       usePhoto,
       updatedAt: serverTimestamp(),
     };
-    if (typeof photoURL === 'string' && (photoURL === '' || photoURL.startsWith('https://'))) {
-      payload.photoURL = photoURL.slice(0, 500);
+    if (typeof photoURL === 'string') {
+      const sanitized = photoURL === '' ? '' : sanitizeHttpsUrl(photoURL);
+      if (photoURL === '' || sanitized) {
+        payload.photoURL = sanitized;
+      }
     }
     await updateDoc(doc(requireDb(), 'users', uid), payload);
   } catch (error) {

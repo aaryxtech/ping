@@ -11,6 +11,7 @@ import {
   claimUsernameAndCreateProfile,
 } from '../services/usernameService';
 import { validateUsername } from '../utils/usernameValidation';
+import { sanitizeHttpsUrl } from '../utils/urlValidation';
 import { getReadableErrorMessage } from '../services/firebase';
 
 export function UsernamePage() {
@@ -18,14 +19,15 @@ export function UsernamePage() {
   const navigate = useNavigate();
 
   const [username, setUsername] = useState('');
-  const [usePhoto, setUsePhoto] = useState(Boolean(user?.photoURL));
+  const safeUserPhotoUrl = sanitizeHttpsUrl(user?.photoURL);
+  const [usePhoto, setUsePhoto] = useState(Boolean(safeUserPhotoUrl));
   const [photoLoadError, setPhotoLoadError] = useState(false);
   const [status, setStatus] = useState<AvailabilityStatus>('idle');
   const [message, setMessage] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  const hasGooglePhoto = Boolean(user?.photoURL && !photoLoadError);
+  const hasGooglePhoto = Boolean(safeUserPhotoUrl && !photoLoadError);
 
   useEffect(() => {
     const trimmed = username.trim();
@@ -117,10 +119,10 @@ export function UsernamePage() {
         <div className="w-full max-w-[390px] flex flex-col items-center text-center ping-enter">
           <div className="relative">
             <div className="w-[128px] h-[128px] rounded-full bg-[#e9e5f5] ring-4 ring-white shadow-[0_8px_28px_-10px_rgba(32,24,80,0.14)] overflow-hidden flex items-center justify-center">
-              {hasGooglePhoto && usePhoto && user?.photoURL ? (
+              {hasGooglePhoto && usePhoto && safeUserPhotoUrl ? (
                 <img
-                  src={user.photoURL}
-                  alt={user.displayName || 'Your avatar'}
+                  src={safeUserPhotoUrl}
+                  alt={user?.displayName || 'Your avatar'}
                   referrerPolicy="no-referrer"
                   onError={() => setPhotoLoadError(true)}
                   className="w-full h-full object-cover"
