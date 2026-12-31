@@ -631,3 +631,45 @@
   background-color: #6c57ea;
 }
 
+/* Smooth circular reveal View Transition when switching Light <-> Dark */
+.ping-vt-theme::view-transition-old(root),
+.ping-vt-theme::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+.ping-vt-theme::view-transition-old(root) {
+  z-index: 1;
+}
+
+.ping-vt-theme::view-transition-new(root) {
+  z-index: 2;
+}
+
+/* Smooth CSS color transition fallback for browsers without startViewTransition */
+.ping-theme-transitioning,
+.ping-theme-transitioning *,
+.ping-theme-transitioning *::before,
+.ping-theme-transitioning *::after {
+  transition-property: background-color, color, border-color, box-shadow, fill, stroke !important;
+  transition-duration: 360ms !important;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+
+/* Crisp spin-pop micro-animation for Sun / Moon icon on toggle */
+@keyframes pingThemeIconIn {
+  from {
+    opacity: 0;
+    transform: rotate(-55deg) scale(0.7);
+  }
+  to {
+    opacity: 1;
+    transform: rotate(0deg) scale(1);
+  }
+}
+
+.ping-theme-icon {
+  animation: pingThemeIconIn 320ms var(--ping-ease) both;
+}
+
+

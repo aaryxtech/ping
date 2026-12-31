@@ -182,12 +182,16 @@ export function ChatsSidebar({ activeConversationId }: { activeConversationId?: 
           <OnlineIndicator online={isOnlineSelf} className="whitespace-nowrap" />
           <button
             type="button"
-            onClick={toggleTheme}
+            onClick={(e) => toggleTheme(e)}
             aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
             title={isDark ? 'Light mode' : 'Dark mode'}
             className="w-10 h-10 min-w-[40px] min-h-[40px] rounded-full bg-[#e9e6f3] hover:bg-[#ded9ee] flex items-center justify-center text-[#585666] cursor-pointer shrink-0 ping-press"
           >
-            {isDark ? <Sun className="w-[18px] h-[18px]" /> : <Moon className="w-[18px] h-[18px]" />}
+            {isDark ? (
+              <Sun key="sun" className="w-[18px] h-[18px] ping-theme-icon" />
+            ) : (
+              <Moon key="moon" className="w-[18px] h-[18px] ping-theme-icon" />
+            )}
           </button>
           <button
             type="button"

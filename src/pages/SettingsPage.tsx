@@ -124,7 +124,11 @@ export function SettingsPage() {
         <section className="rounded-[22px] bg-white border border-[#efedf6] ping-card-shadow px-5 py-4 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <span className="w-9 h-9 rounded-full bg-[#f2effa] text-[#4328c8] flex items-center justify-center shrink-0">
-              {isDark ? <Moon className="w-4.5 h-4.5" /> : <Sun className="w-4.5 h-4.5" />}
+              {isDark ? (
+                <Moon key="moon" className="w-4.5 h-4.5 ping-theme-icon" />
+              ) : (
+                <Sun key="sun" className="w-4.5 h-4.5 ping-theme-icon" />
+              )}
             </span>
             <div className="min-w-0">
               <p className="text-[14.5px] font-semibold text-[#111116]">Dark mode</p>
@@ -139,13 +143,13 @@ export function SettingsPage() {
             role="switch"
             aria-checked={isDark}
             aria-label="Toggle dark mode"
-            onClick={toggleTheme}
-            className={`relative w-12 h-7 rounded-full transition-colors duration-200 cursor-pointer shrink-0 ${
+            onClick={(e) => toggleTheme(e)}
+            className={`relative w-12 h-7 rounded-full transition-colors duration-300 cursor-pointer shrink-0 ${
               isDark ? 'bg-[#5c46e0]' : 'bg-[#dcdbe6]'
             }`}
           >
             <span
-              className={`block w-5.5 h-5.5 rounded-full bg-white shadow-[0_2px_6px_rgba(0,0,0,0.2)] transition-transform duration-200 ${
+              className={`block w-5.5 h-5.5 rounded-full bg-white shadow-[0_2px_6px_rgba(0,0,0,0.2)] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                 isDark ? 'translate-x-[23px]' : 'translate-x-[3px]'
               }`}
             />

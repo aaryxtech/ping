@@ -1,16 +1,27 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type MouseEvent,
+  type ReactNode,
+} from 'react';
+import { flushSync } from 'react-dom';
 
 export type ThemeMode = 'light' | 'dark';
 
 const STORAGE_KEY = 'ping_theme';
 const THEME_COLOR_LIGHT = '#fcfcfe';
 const THEME_COLOR_DARK = '#0c0c11';
+const FALLBACK_TRANSITION_MS = 420;
 
 interface ThemeContextValue {
   theme: ThemeMode;
   isDark: boolean;
   setTheme: (mode: ThemeMode) => void;
-  toggleTheme: () => void;
+  toggleTheme: (event?: MouseEvent<HTMLElement>) => void;
 }
 
 const ThemeContext = createContext<ThemeContextValue | undefined>(undefined);
@@ -37,8 +48,23 @@ function applyThemeToDocument(mode: ThemeMode) {
   }
 }
 
+function prefersReducedMotion(): boolean {
+  return Boolean(
+    typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches,
+  );
+}
+
+type ViewTransitionDoc = Document & {
+  startViewTransition?: (update: () => void) => {
+    ready: Promise<void>;
+    finished: Promise<void>;
+  };
+};
+
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [theme, setThemeState] = useState<ThemeMode>(getInitialTheme);
+  const transitionTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     applyThemeToDocument(theme);
@@ -49,13 +75,108 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     }
   }, [theme]);
 
-  const setTheme = useCallback((mode: ThemeMode) => {
-    setThemeState(mode);
+  useEffect(() => {
+    return () => {
+      if (transitionTimerRef.current !== null) {
+        window.clearTimeout(transitionTimerRef.current);
+      }
+    };
   }, []);
 
-  const toggleTheme = useCallback(() => {
-    setThemeState((prev) => (prev === 'dark' ? 'light' : 'dark'));
+  const triggerFallbackTransition = useCallback(() => {
+    const root = document.documentElement;
+    root.classList.add('ping-theme-transitioning');
+    if (transitionTimerRef.current !== null) {
+      window.clearTimeout(transitionTimerRef.current);
+    }
+    transitionTimerRef.current = window.setTimeout(() => {
+      root.classList.remove('ping-theme-transitioning');
+      transitionTimerRef.current = null;
+    }, FALLBACK_TRANSITION_MS);
   }, []);
+
+  const applyWithAnimation = useCallback(
+    (next: ThemeMode, event?: MouseEvent<HTMLElement>) => {
+      if (next === theme) return;
+
+      if (prefersReducedMotion() || typeof document === 'undefined') {
+        applyThemeToDocument(next);
+        setThemeState(next);
+        return;
+      }
+
+      const doc = document as ViewTransitionDoc;
+      if (typeof doc.startViewTransition === 'function') {
+        const x =
+          event && typeof event.clientX === 'number' && event.clientX > 0
+            ? event.clientX
+            : window.innerWidth / 2;
+        const y =
+          event && typeof event.clientY === 'number' && event.clientY > 0
+            ? event.clientY
+            : 40;
+        const endRadius = Math.hypot(
+          Math.max(x, window.innerWidth - x),
+          Math.max(y, window.innerHeight - y),
+        );
+
+        const root = document.documentElement;
+        root.classList.add('ping-vt-theme');
+
+        const transition = doc.startViewTransition(() => {
+          flushSync(() => {
+            applyThemeToDocument(next);
+            setThemeState(next);
+          });
+        });
+
+        transition.ready
+          .then(() => {
+            document.documentElement.animate(
+              {
+                clipPath: [
+                  `circle(0px at ${x}px ${y}px)`,
+                  `circle(${endRadius}px at ${x}px ${y}px)`,
+                ],
+              },
+              {
+                duration: 460,
+                easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+                pseudoElement: '::view-transition-new(root)',
+              },
+            );
+          })
+          .catch(() => {});
+
+        transition.finished
+          .catch(() => {})
+          .finally(() => {
+            root.classList.remove('ping-vt-theme');
+          });
+        return;
+      }
+
+      triggerFallbackTransition();
+      applyThemeToDocument(next);
+      setThemeState(next);
+    },
+    [theme, triggerFallbackTransition],
+  );
+
+  const setTheme = useCallback(
+    (mode: ThemeMode) => {
+      applyWithAnimation(mode);
+    },
+    [applyWithAnimation],
+  );
+
+  const toggleTheme = useCallback(
+    (event?: MouseEvent<HTMLElement>) => {
+      const next: ThemeMode = theme === 'dark' ? 'light' : 'dark';
+      applyWithAnimation(next, event);
+    },
+    [theme, applyWithAnimation],
+  );
 
   return (
     <ThemeContext.Provider
