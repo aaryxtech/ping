@@ -29,6 +29,12 @@ export interface Conversation {
 
 export type MessageDeliveryStatus = 'sending' | 'sent' | 'failed';
 
+export interface MessageReplyPreview {
+  messageId: string;
+  senderId: string;
+  text: string;
+}
+
 export interface ChatMessage {
   id: string;
   senderId: string;
@@ -36,6 +42,7 @@ export interface ChatMessage {
   type: 'text';
   status: MessageDeliveryStatus;
   createdAt: Timestamp | null;
+  replyTo?: MessageReplyPreview | null;
   localCreatedAtMs?: number;
   errorMessage?: string;
 }

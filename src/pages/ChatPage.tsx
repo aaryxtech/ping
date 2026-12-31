@@ -15,7 +15,8 @@ import { getPartnerUid } from '../utils/conversationId';
 import { formatLastSeen, formatMessageDateLabel, getMessageDateKey } from '../utils/dateFormatter';
 import { getMessageReceiptStatus, timestampToMillis } from '../utils/readReceipts';
 import { getReadableErrorMessage } from '../services/firebase';
-import type { Conversation, UserProfile } from '../types/ping';
+import { MAX_REPLY_PREVIEW_LENGTH } from '../services/messageService';
+import type { ChatMessage, Conversation, MessageReplyPreview, UserProfile } from '../types/ping';
 
 export function ChatPage() {
   const { conversationId } = useParams<{ conversationId: string }>();
@@ -26,6 +27,9 @@ export function ChatPage() {
   const [partner, setPartner] = useState<UserProfile | null>(null);
   const [convLoading, setConvLoading] = useState(true);
   const [convError, setConvError] = useState<string | null>(null);
+  const [replyTo, setReplyTo] = useState<MessageReplyPreview | null>(null);
+  const [highlightedId, setHighlightedId] = useState<string | null>(null);
+  const highlightTimerRef = useRef<number | null>(null);
 
   const partnerUid =
     conversation && user?.uid ? getPartnerUid(conversation.participants, user.uid) : '';
@@ -57,6 +61,8 @@ export function ChatPage() {
     setConversation(null);
     setPartner(null);
     setConvError(null);
+    setReplyTo(null);
+    setHighlightedId(null);
     isInitialScrollDoneRef.current = false;
     prevMessageCountRef.current = 0;
     readSentMarkerRef.current = '';
@@ -170,9 +176,45 @@ export function ChatPage() {
         ? `@${partner.username} · ${presenceText}`
         : presenceText;
 
+  useEffect(() => {
+    return () => {
+      if (highlightTimerRef.current) {
+        window.clearTimeout(highlightTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleSelectReply = (message: ChatMessage) => {
+    const snippet = message.text.trim();
+    if (!snippet) return;
+    setReplyTo({
+      messageId: message.id,
+      senderId: message.senderId,
+      text:
+        snippet.length > MAX_REPLY_PREVIEW_LENGTH
+          ? `${snippet.slice(0, MAX_REPLY_PREVIEW_LENGTH - 3)}...`
+          : snippet,
+    });
+  };
+
+  const handleJumpToMessage = (messageId: string) => {
+    const el = document.getElementById(`msg-${messageId}`);
+    if (!el) return;
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setHighlightedId(messageId);
+    if (highlightTimerRef.current) {
+      window.clearTimeout(highlightTimerRef.current);
+    }
+    highlightTimerRef.current = window.setTimeout(() => {
+      setHighlightedId((prev) => (prev === messageId ? null : prev));
+    }, 1150);
+  };
+
   const handleSend = async (text: string) => {
     if (!partnerUid) return;
-    await send(partnerUid, text);
+    const currentReply = replyTo;
+    setReplyTo(null);
+    await send(partnerUid, text, currentReply);
   };
 
   const handleRetry = (messageId: string) => {
@@ -316,9 +358,14 @@ export function ChatPage() {
                         <MessageBubble
                           message={message}
                           isOwn={isOwn}
+                          currentUid={user?.uid}
+                          partnerName={partnerName}
                           receiptStatus={receiptStatus}
                           seenAt={isOwn ? partnerReadAt : null}
                           isLatestOwn={isOwn && message.id === latestOwnId}
+                          highlighted={highlightedId === message.id}
+                          onReply={handleSelectReply}
+                          onJumpToMessage={handleJumpToMessage}
                           onRetry={handleRetry}
                         />
                       </div>
@@ -337,6 +384,9 @@ export function ChatPage() {
           <MessageComposer
             onSend={handleSend}
             disabled={convLoading || !partnerUid}
+            replyTo={replyTo}
+            replyAuthorLabel={replyTo?.senderId === user?.uid ? 'You' : partnerName}
+            onCancelReply={() => setReplyTo(null)}
           />
         )}
       </section>

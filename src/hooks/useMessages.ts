@@ -6,7 +6,7 @@ import {
   subscribeToLatestMessages,
 } from '../services/messageService';
 import { getReadableErrorMessage } from '../services/firebase';
-import type { ChatMessage } from '../types/ping';
+import type { ChatMessage, MessageReplyPreview } from '../types/ping';
 
 function generateLocalId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -120,7 +120,7 @@ export function useMessages(conversationId: string | undefined, currentUid: stri
   }, [conversationId, loadingMore, hasMore]);
 
   const send = useCallback(
-    async (partnerUid: string, rawText: string) => {
+    async (partnerUid: string, rawText: string, replyTo?: MessageReplyPreview | null) => {
       if (!conversationId || !currentUid) return;
       const text = rawText.trim();
       if (!text) return;
@@ -133,6 +133,7 @@ export function useMessages(conversationId: string | undefined, currentUid: stri
         type: 'text',
         status: 'sending',
         createdAt: null,
+        replyTo: replyTo ?? null,
         localCreatedAtMs: Date.now(),
       };
 
@@ -140,7 +141,7 @@ export function useMessages(conversationId: string | undefined, currentUid: stri
       setError(null);
 
       try {
-        await sendMessageToServer(conversationId, currentUid, partnerUid, text, tempId);
+        await sendMessageToServer(conversationId, currentUid, partnerUid, text, tempId, replyTo);
       } catch (err) {
         const msg = getReadableErrorMessage(err, 'Message failed to send.');
         setPendingMessages((prev) =>
@@ -164,7 +165,14 @@ export function useMessages(conversationId: string | undefined, currentUid: stri
       );
 
       try {
-        await sendMessageToServer(conversationId, currentUid, partnerUid, target.text, messageId);
+        await sendMessageToServer(
+          conversationId,
+          currentUid,
+          partnerUid,
+          target.text,
+          messageId,
+          target.replyTo,
+        );
       } catch (err) {
         const msg = getReadableErrorMessage(err, 'Message failed to send.');
         setPendingMessages((prev) =>

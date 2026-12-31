@@ -252,12 +252,27 @@
   animation: pingPageIn 260ms var(--ping-ease) backwards;
 }
 
+@keyframes pingMsgHighlight {
+  0% {
+    background-color: rgba(169, 155, 238, 0.34);
+  }
+  100% {
+    background-color: rgba(169, 155, 238, 0);
+  }
+}
+
+.ping-msg-highlight {
+  animation: pingMsgHighlight 1100ms var(--ping-ease) forwards;
+  border-radius: 22px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .ping-enter,
   .ping-enter-fast,
   .ping-msg-in,
   .ping-route-fade,
   .ping-page-in,
+  .ping-msg-highlight,
   .ping-splash-logo,
   .ping-splash-tagline,
   .ping-splash-ripple,

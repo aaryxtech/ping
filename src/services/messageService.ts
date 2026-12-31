@@ -14,10 +14,21 @@ import {
   type Unsubscribe,
 } from 'firebase/firestore';
 import { requireDb, handleFirestoreError, OperationType } from './firebase';
-import type { ChatMessage } from '../types/ping';
+import type { ChatMessage, MessageReplyPreview } from '../types/ping';
 
 export const MESSAGES_PAGE_SIZE = 30;
 export const MAX_MESSAGE_LENGTH = 2000;
+export const MAX_REPLY_PREVIEW_LENGTH = 160;
+
+function mapReplyTo(raw: unknown): MessageReplyPreview | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const obj = raw as Record<string, unknown>;
+  const messageId = typeof obj.messageId === 'string' ? obj.messageId.trim() : '';
+  const senderId = typeof obj.senderId === 'string' ? obj.senderId.trim() : '';
+  const text = typeof obj.text === 'string' ? obj.text.trim() : '';
+  if (!messageId || !senderId || !text) return null;
+  return { messageId, senderId, text };
+}
 
 function mapMessage(id: string, data: DocumentData): ChatMessage {
   return {
@@ -27,6 +38,7 @@ function mapMessage(id: string, data: DocumentData): ChatMessage {
     type: 'text',
     status: 'sent',
     createdAt: data.createdAt ?? null,
+    replyTo: mapReplyTo(data.replyTo),
   };
 }
 
@@ -36,6 +48,7 @@ export async function sendMessage(
   partnerUid: string,
   rawText: string,
   clientMessageId?: string,
+  replyTo?: MessageReplyPreview | null,
 ): Promise<string> {
   const text = rawText.trim();
   if (!text) {
@@ -53,15 +66,29 @@ export async function sendMessage(
   const convRef = doc(requireDb(), 'conversations', conversationId);
   const preview = text.length > 140 ? `${text.slice(0, 137)}...` : text;
 
+  const messagePayload: Record<string, unknown> = {
+    senderId,
+    text,
+    type: 'text',
+    status: 'sent',
+    createdAt: serverTimestamp(),
+  };
+
+  if (replyTo && replyTo.messageId && replyTo.senderId && replyTo.text.trim()) {
+    const cleanReply = replyTo.text.trim();
+    messagePayload.replyTo = {
+      messageId: replyTo.messageId,
+      senderId: replyTo.senderId,
+      text:
+        cleanReply.length > MAX_REPLY_PREVIEW_LENGTH
+          ? `${cleanReply.slice(0, MAX_REPLY_PREVIEW_LENGTH - 3)}...`
+          : cleanReply,
+    };
+  }
+
   try {
     const batch = writeBatch(requireDb());
-    batch.set(messageRef, {
-      senderId,
-      text,
-      type: 'text',
-      status: 'sent',
-      createdAt: serverTimestamp(),
-    });
+    batch.set(messageRef, messagePayload);
     batch.update(convRef, {
       lastMessage: preview,
       lastMessageAt: serverTimestamp(),
