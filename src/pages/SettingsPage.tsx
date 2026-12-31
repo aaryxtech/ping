@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Bell, BellOff, LogOut, Moon, Pencil, ShieldCheck, Sun } from 'lucide-react';
+import { ArrowLeft, LogOut, Moon, Pencil, ShieldCheck, Sun } from 'lucide-react';
 import { UserAvatar } from '../components/UserAvatar';
 import { OnlineIndicator } from '../components/OnlineIndicator';
 import { ErrorMessage } from '../components/ErrorMessage';
@@ -9,12 +9,6 @@ import { useAuth } from '../hooks/useAuth';
 import { useTheme } from '../context/ThemeContext';
 import { formatMemberSince } from '../utils/dateFormatter';
 import { getReadableErrorMessage } from '../services/firebase';
-import {
-  disablePushNotifications,
-  enablePushNotifications,
-  getNotificationDeviceStatus,
-  type NotificationDeviceStatus,
-} from '../services/notificationService';
 import type { UserProfile } from '../types/ping';
 
 export function SettingsPage() {
@@ -27,8 +21,6 @@ export function SettingsPage() {
   const [editUsernameOpen, setEditUsernameOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [notifStatus, setNotifStatus] = useState<NotificationDeviceStatus | null>(null);
-  const [notifBusy, setNotifBusy] = useState(false);
   const toastTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -38,22 +30,6 @@ export function SettingsPage() {
       }
     };
   }, []);
-
-  useEffect(() => {
-    if (!user?.uid) {
-      setNotifStatus(null);
-      return;
-    }
-    let cancelled = false;
-    void getNotificationDeviceStatus(user.uid).then((status) => {
-      if (!cancelled) {
-        setNotifStatus(status);
-      }
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [user?.uid]);
 
   const showToast = (msg: string) => {
     if (toastTimerRef.current) {
@@ -95,60 +71,6 @@ export function SettingsPage() {
       setUpdatingPhoto(false);
     }
   };
-
-  const handleEnableNotifications = async () => {
-    if (!user?.uid || notifBusy) return;
-    setError(null);
-    setNotifBusy(true);
-    try {
-      const next = await enablePushNotifications(user.uid);
-      setNotifStatus(next);
-      if (next.registered) {
-        showToast('Notifications enabled on this device');
-      } else if (next.permission === 'denied') {
-        showToast('Notification permission blocked in browser');
-      }
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : 'Could not enable push notifications on this device.',
-      );
-    } finally {
-      setNotifBusy(false);
-    }
-  };
-
-  const handleDisableNotifications = async () => {
-    if (!user?.uid || notifBusy) return;
-    setError(null);
-    setNotifBusy(true);
-    try {
-      const next = await disablePushNotifications(user.uid);
-      setNotifStatus(next);
-      showToast('Notifications disabled on this device');
-    } catch (err) {
-      setError(getReadableErrorMessage(err, 'Could not disable notifications.'));
-    } finally {
-      setNotifBusy(false);
-    }
-  };
-
-  const permissionLabel = !notifStatus
-    ? 'Checking...'
-    : notifStatus.permission === 'granted'
-      ? 'Allowed'
-      : notifStatus.permission === 'denied'
-        ? 'Blocked'
-        : notifStatus.permission === 'unsupported'
-          ? 'Unsupported'
-          : 'Not requested';
-
-  const registrationLabel = !notifStatus
-    ? 'Checking...'
-    : notifStatus.registered
-      ? `Registered · ${notifStatus.deviceLabel}`
-      : 'Not registered';
 
   return (
     <main className="min-h-dvh ping-backdrop ping-backdrop-chats flex flex-col safe-top safe-bottom">
@@ -272,87 +194,6 @@ export function SettingsPage() {
               }`}
             />
           </button>
-        </section>
-
-        {/* Notifications */}
-        <section className="rounded-[22px] bg-white border border-[#efedf6] ping-card-shadow px-5 py-4 space-y-3.5">
-          <div className="flex items-center justify-between gap-4">
-            <div className="flex items-center gap-3 min-w-0">
-              <span className="w-9 h-9 rounded-full bg-[#f2effa] text-[#4328c8] flex items-center justify-center shrink-0">
-                {notifStatus?.registered ? (
-                  <Bell className="w-4.5 h-4.5" />
-                ) : (
-                  <BellOff className="w-4.5 h-4.5" />
-                )}
-              </span>
-              <div className="min-w-0">
-                <p className="text-[14.5px] font-semibold text-[#111116]">Notifications</p>
-                <p className="text-[12px] text-[#868692]">Browser push alerts for new messages</p>
-              </div>
-            </div>
-
-            {notifStatus?.registered ? (
-              <button
-                type="button"
-                onClick={() => void handleDisableNotifications()}
-                disabled={notifBusy}
-                className="h-9 px-3.5 rounded-full bg-[#f2effa] hover:bg-[#e5defb] text-[#352299] text-[13px] font-semibold shrink-0 cursor-pointer disabled:opacity-60 ping-press"
-              >
-                {notifBusy ? 'Saving...' : 'Disable'}
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => void handleEnableNotifications()}
-                disabled={
-                  notifBusy ||
-                  !notifStatus ||
-                  !notifStatus.supported ||
-                  !notifStatus.configured ||
-                  notifStatus.permission === 'denied'
-                }
-                className="h-9 px-3.5 rounded-full bg-[#0b0b0e] hover:bg-[#1e1e27] text-white text-[13px] font-semibold shrink-0 cursor-pointer disabled:bg-[#d5d4de] disabled:cursor-not-allowed ping-press"
-              >
-                {notifBusy ? 'Enabling...' : 'Enable'}
-              </button>
-            )}
-          </div>
-
-          <div className="pt-2.5 border-t border-[#f2f1f7] space-y-1.5 text-[13px]">
-            <div className="flex items-center justify-between gap-4">
-              <span className="text-[#63636e]">Permission</span>
-              <span
-                className={`font-semibold ${
-                  notifStatus?.permission === 'granted'
-                    ? 'text-[#15803d]'
-                    : notifStatus?.permission === 'denied'
-                      ? 'text-[#c62828]'
-                      : 'text-[#111116]'
-                }`}
-              >
-                {permissionLabel}
-              </span>
-            </div>
-            <div className="flex items-center justify-between gap-4">
-              <span className="text-[#63636e]">Device status</span>
-              <span className="font-medium text-[#111116] truncate max-w-[65%]">
-                {registrationLabel}
-              </span>
-            </div>
-          </div>
-
-          {notifStatus?.permission === 'denied' && (
-            <p className="text-[12.5px] leading-relaxed text-[#c62828]">
-              Notifications are blocked in your browser settings. Allow notifications for this site
-              and reload to enable alerts. You will still receive messages live inside PING.
-            </p>
-          )}
-
-          {notifStatus && !notifStatus.configured && notifStatus.missingReason && (
-            <p className="text-[12.5px] leading-relaxed text-[#63636e]">
-              {notifStatus.missingReason}
-            </p>
-          )}
         </section>
 
         {/* Privacy note */}

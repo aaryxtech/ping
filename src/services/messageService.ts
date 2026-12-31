@@ -16,7 +16,6 @@ import {
   type Unsubscribe,
 } from 'firebase/firestore';
 import { requireDb, handleFirestoreError, OperationType } from './firebase';
-import { triggerMessagePushNotification } from './notificationService';
 import type { ChatMessage, MessageReplyPreview } from '../types/ping';
 
 export const MESSAGES_PAGE_SIZE = 30;
@@ -118,7 +117,6 @@ export async function sendMessage(
       updatedAt: serverTimestamp(),
     });
     await batch.commit();
-    void triggerMessagePushNotification(conversationId, messageRef.id);
     return messageRef.id;
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, `conversations/${conversationId}/messages`);

@@ -296,37 +296,6 @@ service cloud.firestore {
         && data.lastChanged is timestamp;
     }
 
-    function isValidFcmToken(data) {
-      return data.keys().hasAll([
-          'token',
-          'platform',
-          'deviceLabel',
-          'enabled',
-          'createdAt',
-          'updatedAt'
-        ])
-        && data.keys().hasOnly([
-          'token',
-          'platform',
-          'deviceLabel',
-          'enabled',
-          'createdAt',
-          'updatedAt'
-        ])
-        && data.token is string
-        && data.token.size() >= 20
-        && data.token.size() <= 4096
-        && data.platform is string
-        && data.platform.size() >= 1
-        && data.platform.size() <= 40
-        && data.deviceLabel is string
-        && data.deviceLabel.size() >= 1
-        && data.deviceLabel.size() <= 80
-        && data.enabled is bool
-        && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
-    }
-
     // ---------------------------------------------------------
     // Public User Profiles (Strictly No Email / No PII)
     // ---------------------------------------------------------
@@ -385,50 +354,6 @@ service cloud.firestore {
         );
 
       allow delete: if false;
-
-      // -------------------------------------------------------
-      // Owner-Only FCM Device Push Tokens (Never readable by other users)
-      // -------------------------------------------------------
-      match /fcmTokens/{tokenId} {
-        allow get: if isVerifiedEmail()
-          && isValidId(uid)
-          && uid == request.auth.uid
-          && isValidId(tokenId);
-
-        allow list: if isVerifiedEmail()
-          && isValidId(uid)
-          && uid == request.auth.uid
-          && request.query.limit != null
-          && request.query.limit <= 20;
-
-        allow create: if isVerifiedEmail()
-          && isValidId(uid)
-          && uid == request.auth.uid
-          && isValidId(tokenId)
-          && isValidFcmToken(incoming())
-          && incoming().createdAt == request.time
-          && incoming().updatedAt == request.time;
-
-        allow update: if isVerifiedEmail()
-          && isValidId(uid)
-          && uid == request.auth.uid
-          && isValidId(tokenId)
-          && isValidFcmToken(incoming())
-          && incoming().token == existing().token
-          && incoming().createdAt == existing().createdAt
-          && incoming().updatedAt == request.time
-          && incoming().diff(existing()).affectedKeys().hasOnly([
-            'platform',
-            'deviceLabel',
-            'enabled',
-            'updatedAt'
-          ]);
-
-        allow delete: if isVerifiedEmail()
-          && isValidId(uid)
-          && uid == request.auth.uid
-          && isValidId(tokenId);
-      }
     }
 
     // ---------------------------------------------------------
