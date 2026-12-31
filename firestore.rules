@@ -320,17 +320,44 @@ service cloud.firestore {
         && isValidId(uid)
         && uid == request.auth.uid
         && isValidUserProfile(incoming())
-        && incoming().username == existing().username
-        && incoming().usernameLower == existing().usernameLower
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'usePhoto', 'updatedAt']);
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName',
+          'photoURL',
+          'usePhoto',
+          'username',
+          'usernameLower',
+          'updatedAt'
+        ])
+        && (
+          // Standard profile update (username unchanged)
+          (
+            incoming().username == existing().username
+            && incoming().usernameLower == existing().usernameLower
+          )
+          ||
+          // Casing-only username update (keeps same lock doc)
+          (
+            incoming().usernameLower == existing().usernameLower
+            && getAfter(/databases/$(database)/documents/usernames/$(incoming().usernameLower)).data.uid == request.auth.uid
+            && getAfter(/databases/$(database)/documents/usernames/$(incoming().usernameLower)).data.username == incoming().username
+          )
+          ||
+          // Full atomic username rename (claims new lock & releases old lock)
+          (
+            incoming().usernameLower != existing().usernameLower
+            && getAfter(/databases/$(database)/documents/usernames/$(incoming().usernameLower)).data.uid == request.auth.uid
+            && getAfter(/databases/$(database)/documents/usernames/$(incoming().usernameLower)).data.username == incoming().username
+            && !existsAfter(/databases/$(database)/documents/usernames/$(existing().usernameLower))
+          )
+        );
 
       allow delete: if false;
     }
 
     // ---------------------------------------------------------
-    // Unique Username Reservation Locks (Immutable)
+    // Unique Username Reservation Locks
     // ---------------------------------------------------------
     match /usernames/{usernameLower} {
       allow get: if isVerifiedEmail() && isValidUsernameLower(usernameLower);
@@ -345,7 +372,22 @@ service cloud.firestore {
         && existsAfter(/databases/$(database)/documents/users/$(request.auth.uid))
         && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.usernameLower == usernameLower;
 
-      allow update, delete: if false;
+      allow update: if isVerifiedEmail()
+        && isValidUsernameLower(usernameLower)
+        && existing().uid == request.auth.uid
+        && isValidUsernameLock(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().username.lower() == usernameLower
+        && incoming().diff(existing()).affectedKeys().hasOnly(['username'])
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.usernameLower == usernameLower
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.username == incoming().username;
+
+      allow delete: if isVerifiedEmail()
+        && isValidUsernameLower(usernameLower)
+        && existing().uid == request.auth.uid
+        && existsAfter(/databases/$(database)/documents/users/$(request.auth.uid))
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.usernameLower != usernameLower;
     }
 
     // ---------------------------------------------------------

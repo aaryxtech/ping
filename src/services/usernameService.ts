@@ -105,3 +105,88 @@ export async function claimUsernameAndCreateProfile(
     handleFirestoreError(error, OperationType.WRITE, `usernames/${usernameLower}`);
   }
 }
+
+export async function updateUsername(
+  uid: string,
+  currentProfile: UserProfile,
+  rawNewUsername: string,
+): Promise<UserProfile> {
+  const validation = validateUsername(rawNewUsername);
+  if (!validation.valid) {
+    throw new Error(validation.error || 'Invalid username.');
+  }
+
+  const trimmedUsername = rawNewUsername.trim();
+  const newLower = validation.normalized;
+  const oldLower = currentProfile.usernameLower;
+
+  if (trimmedUsername === currentProfile.username && newLower === oldLower) {
+    return currentProfile;
+  }
+
+  const db = requireDb();
+  const userRef = doc(db, 'users', uid);
+  const oldUsernameRef = doc(db, 'usernames', oldLower);
+  const newUsernameRef = doc(db, 'usernames', newLower);
+
+  try {
+    await runTransaction(db, async (transaction) => {
+      const userSnap = await transaction.get(userRef);
+      if (!userSnap.exists()) {
+        throw new Error('PROFILE_NOT_FOUND');
+      }
+
+      if (newLower === oldLower) {
+        // Casing-only update on existing lock
+        transaction.update(oldUsernameRef, {
+          username: trimmedUsername,
+        });
+        transaction.update(userRef, {
+          username: trimmedUsername,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        const existingNewLock = await transaction.get(newUsernameRef);
+        if (existingNewLock.exists()) {
+          throw new Error('USERNAME_TAKEN');
+        }
+
+        transaction.set(newUsernameRef, {
+          uid,
+          username: trimmedUsername,
+          createdAt: serverTimestamp(),
+        });
+        transaction.delete(oldUsernameRef);
+        transaction.update(userRef, {
+          username: trimmedUsername,
+          usernameLower: newLower,
+          updatedAt: serverTimestamp(),
+        });
+      }
+    });
+
+    const updatedSnap = await getDoc(userRef);
+    if (!updatedSnap.exists()) {
+      throw new Error('Could not reload profile after updating username.');
+    }
+
+    const data = updatedSnap.data();
+    return {
+      uid: updatedSnap.id,
+      username: String(data.username || trimmedUsername),
+      usernameLower: String(data.usernameLower || newLower),
+      displayName: String(data.displayName || trimmedUsername),
+      photoURL: typeof data.photoURL === 'string' ? sanitizeHttpsUrl(data.photoURL) : '',
+      usePhoto: Boolean(data.usePhoto),
+      isActive: Boolean(data.isActive),
+      createdAt: data.createdAt ?? null,
+      updatedAt: data.updatedAt ?? null,
+    };
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error);
+    if (msg === 'USERNAME_TAKEN' || msg === 'PROFILE_NOT_FOUND') {
+      throw error;
+    }
+    handleFirestoreError(error, OperationType.WRITE, `usernames/${newLower}`);
+  }
+}

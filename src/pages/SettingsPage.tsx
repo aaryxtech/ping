@@ -1,22 +1,51 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, LogOut, Moon, ShieldCheck, Sun } from 'lucide-react';
+import { ArrowLeft, LogOut, Moon, Pencil, ShieldCheck, Sun } from 'lucide-react';
 import { UserAvatar } from '../components/UserAvatar';
 import { OnlineIndicator } from '../components/OnlineIndicator';
 import { ErrorMessage } from '../components/ErrorMessage';
+import { EditUsernameModal } from '../components/EditUsernameModal';
 import { useAuth } from '../hooks/useAuth';
 import { useTheme } from '../context/ThemeContext';
 import { formatMemberSince } from '../utils/dateFormatter';
 import { getReadableErrorMessage } from '../services/firebase';
+import type { UserProfile } from '../types/ping';
 
 export function SettingsPage() {
-  const { user, profile, isOnlineSelf, logout, togglePhotoPreference } = useAuth();
+  const { user, profile, isOnlineSelf, logout, setProfile, togglePhotoPreference } = useAuth();
   const { isDark, toggleTheme } = useTheme();
   const navigate = useNavigate();
 
   const [loggingOut, setLoggingOut] = useState(false);
   const [updatingPhoto, setUpdatingPhoto] = useState(false);
+  const [editUsernameOpen, setEditUsernameOpen] = useState(false);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
+
+  const showToast = (msg: string) => {
+    if (toastTimerRef.current) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    setToastMessage(msg);
+    toastTimerRef.current = window.setTimeout(() => {
+      setToastMessage(null);
+    }, 2600);
+  };
+
+  const handleUsernameSaved = (updated: UserProfile) => {
+    setProfile(updated);
+    setEditUsernameOpen(false);
+    showToast(`Username updated to @${updated.username}`);
+  };
 
   const handleLogout = async () => {
     setError(null);
@@ -99,9 +128,20 @@ export function SettingsPage() {
         <section className="rounded-[22px] bg-white border border-[#efedf6] ping-card-shadow divide-y divide-[#f2f1f7]">
           <div className="px-5 py-4 flex items-center justify-between gap-4">
             <span className="text-[14px] text-[#63636e]">Username</span>
-            <span className="text-[14.5px] font-semibold text-[#111116]">
-              @{profile?.username}
-            </span>
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="text-[14.5px] font-semibold text-[#111116] truncate">
+                @{profile?.username}
+              </span>
+              <button
+                type="button"
+                onClick={() => setEditUsernameOpen(true)}
+                aria-label="Edit username"
+                className="h-8 px-3 rounded-full bg-[#f2effa] hover:bg-[#e5defb] text-[#4328c8] text-[12.5px] font-semibold inline-flex items-center gap-1 cursor-pointer shrink-0 ping-press"
+              >
+                <Pencil className="w-3.5 h-3.5" />
+                <span>Edit</span>
+              </button>
+            </div>
           </div>
           <div className="px-5 py-4 flex items-center justify-between gap-4">
             <div className="min-w-0">
@@ -179,6 +219,26 @@ export function SettingsPage() {
           <span>{loggingOut ? 'Signing out...' : 'Sign out'}</span>
         </button>
       </div>
+
+      {user && profile && (
+        <EditUsernameModal
+          open={editUsernameOpen}
+          uid={user.uid}
+          currentProfile={profile}
+          onClose={() => setEditUsernameOpen(false)}
+          onSaved={handleUsernameSaved}
+        />
+      )}
+
+      {toastMessage && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed left-1/2 -translate-x-1/2 bottom-8 z-50 max-w-[calc(100vw-32px)] px-4 py-2.5 rounded-full bg-[#111118]/95 text-white text-[13.5px] font-medium shadow-[0_12px_30px_-8px_rgba(11,11,18,0.45)] truncate ping-enter-fast"
+        >
+          {toastMessage}
+        </div>
+      )}
     </main>
   );
 }
